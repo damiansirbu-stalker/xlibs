@@ -1,6 +1,6 @@
 [line]
 [center]
-[size=5][b]Version 1.10.0 (demonized [url=https://github.com/themrdemonized/xray-monolith/releases]latest[/url])[/b][/size]
+[size=5][b]Version 1.10.1 (demonized [url=https://github.com/themrdemonized/xray-monolith/releases]latest[/url])[/b][/size]
 [size=4][b][url=https://github.com/damiansirbu-stalker/xlibs/blob/main/doc/changelog]Changelog[/url] · [url=https://damiansirbu-stalker.github.io/xlibs/health/]Health[/url] · [url=https://damiansirbu-stalker.github.io/xlibs/jitprofiler/]JitProfiler[/url] · [url=https://github.com/damiansirbu-stalker/xlibs/issues]Bugs[/url] · [url=https://github.com/damiansirbu-stalker/xlibs/blob/main/doc/readme_ru.txt]Russian[/url][/b][/size]
 [/center]
 [line]
@@ -70,18 +70,22 @@ Pure Lua where possible. No engine dependency unless necessary. No central loade
   [b]xevent[/b] Runtime function hooking for synthetic callbacks
   [b]xpda[/b] PDA messages and map markers (squad and entity)
   [b]xmcm[/b] MCM config bundle (pre-seeded table, getter, loader)
+  [b]xcui[/b] Game UI building blocks: a window built from its layout, colors, line lists, and the true box shape on any screen
   [b]xchange[/b] Liquibase-style save data migration registry, each changeset runs once per save
+  [b]xnet[/b] HTTP(S) requests from Lua through the winhttp.dll that Windows and Wine carry, no exe and no dll shipped
 [line]
 [size=4][b]Requirements[/b][/size]
 Anomaly 1.5.3
 Modded exes: themrdemonized 20250908 or newer, or AOEngine v0.5.2 or newer. The full feature set needs the latest demonized build. A feature needing a newer one is inactive or reduced on older exes.
 
 [size=4][b]Configuration[/b][/size]
-No configuration needed. xlibs is a passive library loaded on demand by other mods.
+No configuration needed. On the first save load of each game launch, each of my mods asks GitHub during the loading screen whether a newer release is out.
+A newer version shows at the foot of that mod's MCM page, and in a PDA message once a day. Check for update in a mod's Development tab asks right away.
+GitHub sees your IP address and the names of the mods it checks. Each request carries only the mod's name and the word xlibs, with no save data, settings or player name.
 
 [size=4][b]Compatibility[/b][/size]
 Coexists with everything. A pure library with no gameplay of its own.
-Only xlog is active at game start (save and level-change flush callbacks plus a periodic flush timer), and everything else stays dormant until a mod calls it.
+At game start only xlog (save and level-change flush callbacks plus a periodic flush timer) and the update check run, and everything else stays dormant until a mod calls it.
 [line]
 [b]How It's Built[/b]
 

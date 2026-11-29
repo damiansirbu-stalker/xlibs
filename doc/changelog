@@ -1,7 +1,7 @@
 1.10.1-snapshot
-  The xnet HTTP client, the update check, game windows and hooks a mod starts
-    The xnet module sends HTTP(S) requests through the winhttp.dll that Windows and Wine carry, and the update check uses it to find newer releases.
-    A new module, xcui, builds X-Ray game windows from a layout, and xfs reaches real folders and files on disk.
+  HTTP from Lua, the update check, game windows and dormant hooks
+    The xnet module sends HTTP(S) requests through the winhttp.dll of Windows and Wine. The update check uses it to find newer releases.
+    A new module, xcui, builds X-Ray game windows from a layout. xfs reaches real folders and files on disk.
     xlog's flush and xcreature's trader list start from the mod that uses them, xsound reads the mix loudness, and xlevel casts rays.
 
   xcui
@@ -11,15 +11,15 @@
 
   xfs
     - Added read_disk_entries, read_drives, is_file, is_folder, create_folder and clone_file for real folders and files on disk.
-      format_dir and get_parent_dir give a folder path the form these take and step up a folder, which a disk browser needs.
+      format_dir gives a folder path the form these take. get_parent_dir steps up a folder, as a disk browser needs.
     - Added has_file, which tells whether the engine knows a file, and update_index, which rescans a mount after a mod writes one.
     - Changed remove_file to delete a file the engine has not indexed yet.
     - Added read_bytes, which reads the start of a file in binary mode.
-    - Fixed read_folders, read_files and read_files_deep keeping the engine's file list in memory after every call.
+    - Fixed read_folders, read_files and read_files_deep to free the engine's file list after each call.
 
   xnet
-    - Brought back xnet with no exe. It makes HTTP(S) requests through the winhttp.dll that Windows and Wine already carry, called from Lua.
-      run_request carries a request with a per-step timeout and an optional total budget, and push_github commits a file to a GitHub repo.
+    - Added xnet back with no exe. It makes HTTP(S) requests from Lua through the winhttp.dll that Windows and Wine already carry.
+      run_request carries a request with a per-step timeout and an optional total budget. push_github commits a file to a GitHub repo.
 
   Update check
     - Added the update check. On the first save load of each launch, each of my mods looks for a newer version of itself, during the loading screen.
@@ -32,14 +32,14 @@
     - Added get_output_loudness, the loudness of the final mix the player hears, on modded exes that carry the mix meter. On other exes it reports the meter absent.
     - Added compute_spawn_dist, compute_spawn_pos and compute_channel_volume, vanilla's Lua channel placement and volume in one home.
     - Added get_channel_index, read_active_channels and get_ambient_state, which read the channel config and the channels in play the way vanilla does.
-    - Added compute_verdict and format_play_detail, the audible-or-faint verdict and the acoustic tail of a trace line.
+    - Added compute_verdict, which tells whether a sound is audible or faint. format_play_detail writes the acoustic tail of a trace line.
     - Added parse_blob, which reads an ogg's falloff from its bytes, and format_key, the canonical sound path key.
     - play_at takes a delay, a sound type and a falloff override.
 
   xlevel
     - Added find_ray_hit, one ray against the level's collision set. xcombat and xprops cast through it.
       It returns no surface normal on exes before 2026.4.13.
-    - Changed get_neighbor_levels to follow the game graph on exes from 2026.10.11, so Meadow and added maps count. Older exes keep vanilla's level_links.
+    - Changed get_neighbor_levels to follow the game graph on exes from 2026.10.11, where Meadow and added maps count. Older exes keep vanilla's level_links.
 
   xinventory
     - Changed the create_item docs to say that a requested cond, uses or condition range applies only to an item spawned online.
@@ -57,13 +57,13 @@
     - Added show_tip, a plain tip on the HUD.
 
   xcreature
-    - Fixed iterate_online_monsters stopping after 400 objects, which skipped any monster past that point on a busy level.
-    - Changed iterate_online to always walk db.storage, which every stalker and monster binder fills. The table no longer depends on load order, and a walk never visits inventory items.
+    - Fixed iterate_online_monsters to reach every online monster on a busy level, past the old stop at 400 objects.
+    - Changed iterate_online to always walk db.storage, which every stalker and monster binder fills. The table no longer depends on load order. A walk never visits inventory items.
     - Changed iterate_online_traders to need start_trader_hook, which a mod calls from the mod's on_game_start.
       xlibs no longer wraps db.add_obj on every load for every player, only when a mod uses the trader list.
 
   xcompat
-    - Added the old names COMPASS and Nemesis Spawn System still call, so their location reads, retreats and flee runs work again on this xlibs.
+    - Added the old names that COMPASS and Nemesis Spawn System still call. Their location reads, retreats and flee runs work again on this xlibs.
 
 1.10.0
   The xmonster mutant surface, cover finders, attachments and truer sight reads

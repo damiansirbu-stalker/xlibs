@@ -1,6 +1,6 @@
 <div style="border-top:1px solid #555555;width:40%;margin:20px auto;">&#8203;</div>
 <div style="text-align:center;padding:0 30px;">
-<div style="font-size:18px;font-weight:bold;">Version 1.10.0 (demonized <a style="text-decoration:underline;" href="https://github.com/themrdemonized/xray-monolith/releases">latest</a>)</div>
+<div style="font-size:18px;font-weight:bold;">Version 1.10.1 (demonized <a style="text-decoration:underline;" href="https://github.com/themrdemonized/xray-monolith/releases">latest</a>)</div>
 <h3><a style="text-decoration:underline;" href="https://github.com/damiansirbu-stalker/xlibs/blob/main/doc/changelog">Changelog</a>&nbsp;&middot;&nbsp;<a style="text-decoration:underline;" href="https://damiansirbu-stalker.github.io/xlibs/health/">Health</a>&nbsp;&middot;&nbsp;<a style="text-decoration:underline;" href="https://damiansirbu-stalker.github.io/xlibs/jitprofiler/">JitProfiler</a>&nbsp;&middot;&nbsp;<a style="text-decoration:underline;" href="https://github.com/damiansirbu-stalker/xlibs/issues">Bugs</a>&nbsp;&middot;&nbsp;<a style="text-decoration:underline;" href="https://github.com/damiansirbu-stalker/xlibs/blob/main/doc/readme_ru.txt">Russian</a></h3>
 <div style="border-top:1px solid #555555;width:40%;margin:20px auto;">&#8203;</div>
 <div style="font-size:14px;text-align:left;display:inline-block;">
@@ -70,18 +70,22 @@ Pure Lua where possible. No engine dependency unless necessary. No central loade
   <span style="font-weight:bold;">xevent</span> Runtime function hooking for synthetic callbacks<br />
   <span style="font-weight:bold;">xpda</span> PDA messages and map markers (squad and entity)<br />
   <span style="font-weight:bold;">xmcm</span> MCM config bundle (pre-seeded table, getter, loader)<br />
+  <span style="font-weight:bold;">xcui</span> Game UI building blocks: a window built from its layout, colors, line lists, and the true box shape on any screen<br />
   <span style="font-weight:bold;">xchange</span> Liquibase-style save data migration registry, each changeset runs once per save<br />
+  <span style="font-weight:bold;">xnet</span> HTTP(S) requests from Lua through the winhttp.dll that Windows and Wine carry, no exe and no dll shipped<br />
 <div style="border-top:1px solid #555555;width:40%;margin:20px auto;">&#8203;</div>
 <h3>Requirements</h3>
 Anomaly 1.5.3<br />
 Modded exes: themrdemonized 20250908 or newer, or AOEngine v0.5.2 or newer. The full feature set needs the latest demonized build. A feature needing a newer one is inactive or reduced on older exes.<br />
 <br />
 <h3>Configuration</h3>
-No configuration needed. xlibs is a passive library loaded on demand by other mods.<br />
+No configuration needed. On the first save load of each game launch, each of my mods asks GitHub during the loading screen whether a newer release is out.<br />
+A newer version shows at the foot of that mod's MCM page, and in a PDA message once a day. Check for update in a mod's Development tab asks right away.<br />
+GitHub sees your IP address and the names of the mods it checks. Each request carries only the mod's name and the word xlibs, with no save data, settings or player name.<br />
 <br />
 <h3>Compatibility</h3>
 Coexists with everything. A pure library with no gameplay of its own.<br />
-Only xlog is active at game start (save and level-change flush callbacks plus a periodic flush timer), and everything else stays dormant until a mod calls it.<br />
+At game start only xlog (save and level-change flush callbacks plus a periodic flush timer) and the update check run, and everything else stays dormant until a mod calls it.<br />
 <div style="border-top:1px solid #555555;width:40%;margin:20px auto;">&#8203;</div>
 <span style="font-weight:bold;">How It's Built</span><br />
 <br />
