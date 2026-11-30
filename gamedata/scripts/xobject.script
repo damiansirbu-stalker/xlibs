@@ -1,7 +1,14 @@
 --- xobject: generic game_object lookup (ID extraction, server/game object resolution); item-domain methods live in xinventory.script
 
-local type, alife_object = type, alife_object
+local type, alife_object, alife = type, alife_object, alife
 local level = level
+
+--- Tiers of the alife object count against the 65535 id cap, read by get_id_tier.
+ID_TIER = { NORMAL = "normal", PRESSURE = "pressure", CRITICAL = "critical" }
+
+-- 50000 is the test drivers' spawn ceiling; 58000 leaves 6000 below the modded exes' 64000 alife_on_limit warning.
+local ID_PRESSURE_COUNT = 50000
+local ID_CRITICAL_COUNT = 58000
 
 -- Extract a numeric id from a number, userdata, or table (dispatching the :id() method vs the .id field).
 -- @cost O(1) | 0 luabind for number, 1 luabind trivial for userdata field/method access
@@ -66,4 +73,20 @@ end
 function release(se_obj)
     if not se_obj then return end
     alife_release(se_obj)
+end
+
+--- Get the tier of the alife object count and the count itself, read fresh on every call.
+--- nil on an exe without alife():object_count, so a caller goes inert there.
+--- @safety SAFE - nil when alife is absent or the exe lacks the bind
+--- @cost O(1) | 2 luabind trivial (alife, object_count: registry size)
+--- @src xray/xrGame/alife_simulator_script.cpp(610-613,722 dev-mt; 599-602,711 dev)
+--- @return string|nil ID_TIER value
+--- @return number|nil Object count
+function get_id_tier()
+    local sim = alife()
+    if not sim or type(sim.object_count) ~= "function" then return nil, nil end
+    local count = sim:object_count()
+    if count >= ID_CRITICAL_COUNT then return ID_TIER.CRITICAL, count end
+    if count >= ID_PRESSURE_COUNT then return ID_TIER.PRESSURE, count end
+    return ID_TIER.NORMAL, count
 end

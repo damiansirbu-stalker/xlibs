@@ -44,6 +44,10 @@
   xinventory
     - Changed the create_item docs to say that a requested cond, uses or condition range applies only to an item spawned online.
 
+  xobject
+    - Added get_id_tier. If your mod spawns a lot, this tells it how close the game is to its object limit: normal, pressure from 50000 objects, critical from 58000.
+      We read the count fresh each time and hand it back too. On an exe that cannot count objects, you get nil.
+
   xmcm
     - create_config now returns a reset, which puts all options back to their defaults and tells the mod's listeners.
 

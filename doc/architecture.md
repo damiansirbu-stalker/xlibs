@@ -267,6 +267,9 @@ local npc = xobject.get_go(npc_id)  -online game object or nil
 - `get_se(input)` - Get server object from any input type
 - `get_go(id)` - Get online game object by ID (nil if offline)
 - `is_story(se_obj)` - True when the entity carries a story id (pure Lua STORY_PAIRS lookup, 0 luabind)
+- `get_id_tier()` - The tier of the alife object count and the count, read fresh: `ID_TIER.NORMAL` below 50000, `PRESSURE` from 50000, `CRITICAL` from 58000.
+  The count is `alife():object_count()`, the registry size in O(1) (`alife_simulator_script.cpp`, bound on both engine lines). nil on an exe without the bind, so a consumer goes inert there.
+  50000 is the spawn ceiling of both test drivers, and 58000 leaves 6000 below the modded exes' 64000 `alife_on_limit` warning and the 65535 id cap. Consumers: AlifeGuard (Inventory Guard, Offline cleaner).
 
 Inventory-domain methods (item categorization, slot accessors, item lifecycle, ammo config) live in `xinventory.script` per the boundary.
 xobject covers generic game_object lookup. xinventory covers item-as-inventory-thing semantics.
