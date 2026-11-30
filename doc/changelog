@@ -1,69 +1,69 @@
 1.10.1-snapshot
   HTTP from Lua, the update check, game windows and dormant hooks
-    The xnet module sends HTTP(S) requests through the winhttp.dll of Windows and Wine. The update check uses it to find newer releases.
-    A new module, xcui, builds X-Ray game windows from a layout. xfs reaches real folders and files on disk.
-    xlog's flush and xcreature's trader list start from the mod that uses them, xsound reads the mix loudness, and xlevel casts rays.
+    Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.
+    The new xcui module builds X-Ray game windows from a layout. xfs now works with real folders and files on disk.
+    xlog's flush and xcreature's trader list now wait for a mod to start them. xsound reads the loudness of the mix where the exe carries the meter, and xlevel casts rays.
 
   xcui
-    - Added the xcui module for X-Ray's game UI. build makes every control a layout lists, in draw order, and returns them by name.
-      get_color, get_clipped, push_line, set_lines and is_close_key cover the colors, line lists and Esc that every window needs.
-      get_list_place and set_list_place let a window reopen with its list where it was.
+    - Added xcui for X-Ray's game UI. If you give build a layout, it makes all the controls the layout lists, in draw order, then hands them back by name.
+      get_color, get_clipped, push_line, set_lines and is_close_key do the work all windows have: colors, text lists, the Esc key.
+      get_list_place and set_list_place let your window reopen with its list where the player left it.
 
   xfs
-    - Added read_disk_entries, read_drives, is_file, is_folder, create_folder and clone_file for real folders and files on disk.
-      format_dir gives a folder path the form these take. get_parent_dir steps up a folder, as a disk browser needs.
-    - Added has_file, which tells whether the engine knows a file, and update_index, which rescans a mount after a mod writes one.
-    - Changed remove_file to delete a file the engine has not indexed yet.
+    - Added read_disk_entries, read_drives, is_file, is_folder, create_folder and clone_file. With these your mod can work with real folders and files.
+      format_dir puts a folder path in the form they take. For example, get_parent_dir steps up a folder, which a disk browser needs.
+    - Added has_file, which tells you if the engine knows a file. If your mod writes a file, update_index rescans its mount.
+    - Changed remove_file to delete a file even if the engine has not indexed it yet.
     - Added read_bytes, which reads the start of a file in binary mode.
     - Fixed read_folders, read_files and read_files_deep to free the engine's file list after each call.
 
   xnet
-    - Added xnet back with no exe. It makes HTTP(S) requests from Lua through the winhttp.dll that Windows and Wine already carry.
-      run_request carries a request with a per-step timeout and an optional total budget. push_github commits a file to a GitHub repo.
+    - Added xnet back, this time with no exe. It makes HTTP(S) requests from Lua through the winhttp.dll that Windows and Wine already have.
+      run_request gives each step a timeout, but you can also cap the whole request with a budget. push_github commits a file to a GitHub repo.
 
-  Update check
-    - Added the update check. On the first save load of each launch, each of my mods looks for a newer version of itself, during the loading screen.
-      A newer version shows at the foot of that mod's MCM page, and in a PDA message once a day on entering the game, both naming moddb.
-      Check for update in a mod's Development tab runs the same check right away.
-    - Added get_update_status, the text and state of a mod's stored check for an update line in MCM, under the version line.
-      run_update_check, show_update_check and show_update_news return what they did, for a mod's trace of each check.
+  xlibs
+    - Added the update check. At the first save load of each launch, each of my mods looks for a newer version of itself during the loading screen.
+      If there is one, you will see it at the foot of that mod's MCM page, plus in a PDA message once a day when you enter the game. Both name moddb.
+      Check for update in a mod's Development tab does the same check right away.
+    - Added get_update_status, the text and state of a mod's stored check, for the update row under the version in MCM.
+      run_update_check, show_update_check and show_update_news now return what they did, for your mod's trace of each check.
 
   xsound
-    - Added get_output_loudness, the loudness of the final mix the player hears, on modded exes that carry the mix meter. On other exes it reports the meter absent.
-    - Added compute_spawn_dist, compute_spawn_pos and compute_channel_volume, vanilla's Lua channel placement and volume in one home.
-    - Added get_channel_index, read_active_channels and get_ambient_state, which read the channel config and the channels in play the way vanilla does.
-    - Added compute_verdict, which tells whether a sound is audible or faint. format_play_detail writes the acoustic tail of a trace line.
+    - Added get_output_loudness, the loudness of the final mix the player hears. If the exe lacks the mix meter, the result reports the meter absent.
+    - Added compute_spawn_dist, compute_spawn_pos and compute_channel_volume. This is vanilla's Lua channel placement and volume, all in one home.
+    - Added get_channel_index, read_active_channels and get_ambient_state. They read the channel config and the channels in play like vanilla does.
+    - Added compute_verdict, which tells you if a sound is audible or faint. format_play_detail writes the acoustic tail of a trace line.
     - Added parse_blob, which reads an ogg's falloff from its bytes, and format_key, the canonical sound path key.
-    - play_at takes a delay, a sound type and a falloff override.
+    - Changed play_at to take a delay, a sound type and a falloff override.
 
   xlevel
-    - Added find_ray_hit, one ray against the level's collision set. xcombat and xprops cast through it.
-      It returns no surface normal on exes before 2026.4.13.
-    - Changed get_neighbor_levels to follow the game graph on exes from 2026.10.11, where Meadow and added maps count. Older exes keep vanilla's level_links.
+    - Added find_ray_hit, which casts one ray against the level's collision set. xcombat and xprops cast through this.
+      Exes older than 2026.4.13 give no surface normal.
+    - Changed get_neighbor_levels to follow the game graph with exes from 2026.10.11, where Meadow and added maps count. Older exes keep vanilla's level_links.
 
   xinventory
     - Changed the create_item docs to say that a requested cond, uses or condition range applies only to an item spawned online.
 
   xmcm
-    - create_config returns a reset that puts every option back to its default and tells the mod's listeners.
+    - create_config now returns a reset, which puts all options back to their defaults and tells the mod's listeners.
 
   xlog
-    - Added set_flush_level and apply_options to the logger, which take the log level and flush from a mod's options.
+    - Added set_flush_level and apply_options to the logger. They take the log level and the flush from your mod's options.
     - Changed the periodic flush and the lifecycle flushes to start from start_flush_hook, which each mod's dependency gate calls.
-      xlog no longer registers a timer and callbacks by itself when a game loads.
-      A mod without the gate still writes its log, and calls start_flush_hook from its on_game_start for the timed flushes.
+      We no longer register an xlog timer or callbacks when a game loads, unless a mod asks.
+      If your mod does not have the gate, it still writes its log, but you call start_flush_hook from your on_game_start for the timed flushes.
 
   xpda
     - Added show_tip, a plain tip on the HUD.
 
   xcreature
-    - Fixed iterate_online_monsters to reach every online monster on a busy level, past the old stop at 400 objects.
-    - Changed iterate_online to always walk db.storage, which every stalker and monster binder fills. The table no longer depends on load order. A walk never visits inventory items.
-    - Changed iterate_online_traders to need start_trader_hook, which a mod calls from the mod's on_game_start.
-      xlibs no longer wraps db.add_obj on every load for every player, only when a mod uses the trader list.
+    - Fixed iterate_online_monsters to reach all online monsters on a busy level, even one with more than 400 objects.
+    - Changed iterate_online to always walk db.storage, which all stalker and monster binders fill. This way the table does not depend on load order, and a walk never visits inventory items.
+    - Changed iterate_online_traders to need start_trader_hook, which your mod calls from its on_game_start.
+      We only wrap db.add_obj if a mod uses the trader list, not at each load for each player.
 
   xcompat
-    - Added the old names that COMPASS and Nemesis Spawn System still call. Their location reads, retreats and flee runs work again on this xlibs.
+    - Added the old names that COMPASS and Nemesis Spawn System still call. Their location reads, retreats and flee runs work again with this xlibs.
 
 1.10.0
   The xmonster mutant surface, cover finders, attachments and truer sight reads
