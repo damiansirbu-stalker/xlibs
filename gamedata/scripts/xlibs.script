@@ -2,7 +2,7 @@
 local tonumber, tostring, assert, type, ipairs, rawget = tonumber, tostring, assert, type, ipairs, rawget
 local os_time, os_clock, os_date, math_floor, math_abs = os.time, os.clock, os.date, math.floor, math.abs
 local string_format, table_concat = string.format, table.concat
-local _VERSION = "1.10.1-snapshot"
+local _VERSION = "1.10.2-snapshot"
 
 local RELEASE_API = "https://api.github.com/repos/damiansirbu-stalker/%s/releases/latest"
 local MODDB_ADDON_URL = "https://www.moddb.com/mods/stalker-anomaly/addons/"

@@ -1,4 +1,6 @@
-1.10.1-snapshot
+1.10.2-snapshot
+
+1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
     Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.
     The new xcui module builds X-Ray game windows from a layout. xfs now works with real folders and files on disk.
