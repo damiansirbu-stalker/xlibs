@@ -1,6 +1,6 @@
 --- xinventory: NPC inventory categorization, slot semantics, item lifecycle
 
-local pairs, IsItem, IsWeapon, tonumber = pairs, IsItem, IsWeapon, tonumber
+local pairs, ipairs, IsItem, IsWeapon, tonumber = pairs, ipairs, IsItem, IsWeapon, tonumber
 local table_sort, math_floor = table.sort, math.floor
 local string_match, string_sub = string.match, string.sub
 local parse_list, alife_release_id, alife_create_item, alife_object = parse_list, alife_release_id, alife_create_item, alife_object
@@ -574,7 +574,7 @@ local _SECTION_BUILDERS = {
 local _category_sections_cache = {}
 
 --- Get the list of sections that belong to a category - the symmetric inverse of get_section_category, built once per session and cached.
---- Per-NPC categories (equipped, ammo_slot_*, attachment_slot_*) and "untouchable" / "other" / "weapon" return empty (not enumerable as one section set).
+--- Per-NPC categories and "untouchable" / "other" / "weapon" return empty, and quest and anim sections drop out, as get_section_category gates them.
 --- @safety SAFE - returns empty list for nil, unknown, or per-NPC / sentinel categories
 --- @cost O(1) cached; first call ~10 ops for hand-sets, ~50-200 for _ITM bucket walks, no ini_sys walks
 --- @src anomaly/_g.script(3173,3230) _ITM + Parse_ITM
@@ -585,7 +585,10 @@ function get_category_sections(category)
     local cached = _category_sections_cache[category]
     if cached then return cached end
     local builder = _SECTION_BUILDERS[category]
-    local list = builder and builder() or {}
+    local list = {}
+    for _, sec in ipairs(builder and builder() or {}) do
+        if get_section_category(sec) ~= FLAG_UNTOUCHABLE then list[#list + 1] = sec end
+    end
     _category_sections_cache[category] = list
     return list
 end

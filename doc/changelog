@@ -1,5 +1,8 @@
 1.10.2-snapshot
 
+  xinventory
+    - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
+
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
     Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.
