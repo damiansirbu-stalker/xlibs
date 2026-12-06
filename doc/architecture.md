@@ -64,7 +64,7 @@ log.info("Message: %s", value)
 log.error("Error")  -includes stack trace
 ```
 
-- `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR)
+- `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
 - `flush_all()` - Force write all buffers
 - `get_session_id()` - Current session identifier
 - `get_levels()` - Available log level names
