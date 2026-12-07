@@ -1,5 +1,12 @@
 1.10.2-snapshot
 
+  xdata
+    - Fixed npc_roles missing five vanilla sellers: the Garbage flea market traders, the Truck Cemetery bandit trader and mechanic, and the Dark Valley bandit medic. Mods now treat them as traders, never moving or despawning them.
+    - Fixed the New Levels maps missing from the static tables. npc_roles lists the Town Yuzhniy Freedom trader and medic and the bandit trader and bodyguard, and campfire_smarts the 36 campfire smarts of Promzona, Grimwood, Town Yuzhniy, Bunker A1 and Pole.
+
+  xlevel
+    - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
+
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
 

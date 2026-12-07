@@ -457,7 +457,7 @@ Smart finders:
 SIMBOARD roster (sim-intent membership, NOT physical occupancy):
 - `get_smart_squads(smart_id)` - Raw SIMBOARD.smarts[id].squads hash
 - `assign_squad_to_smart(squad, smart_id)` - Wrap SIMBOARD:assign_squad_to_smart. nil to detach
-- `reconcile_squad_roster(squad, from_smart_id)` - Sync SIMBOARD.smarts rosters after a squad changed smart via the roster-blind vanilla `sim_squad_scripted:assign_smart`.
+- `update_squad_roster(squad, from_smart_id)` - Sync SIMBOARD.smarts rosters after a squad changed smart via the roster-blind vanilla `sim_squad_scripted:assign_smart`.
   (assign_smart is called from specific_update / generic_update, which never update the squads table or population.)
   It drops the stale `from` entry and adds the current `smart_id` entry.
   It recomputes both populations via `smart_terrain_squad_count`.
