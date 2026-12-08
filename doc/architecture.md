@@ -162,7 +162,9 @@ if xcombat.fire_make_sense(npc, enemy) then ... end
 Combat-AI primitives for script-driven NPC combat, plus wrappers over the per-NPC combat-AI engine binds. The GOAP takeover machinery lives in xgraft below.
 Registers no callbacks and holds no game state. Caches are transient (TTL, level-key) or session-stable exe probes.
 
-- `get_weapon_kind(npc)`, `get_weapon_range(kind)` - Active weapon kind (TTL-cached) and its engagement range band
+- `get_weapon_kind(npc)`, `get_weapon_range(kind)` - Active weapon kind (TTL-cached) and its `min`, `optimal` and `effective` distances from `WEAPON_RANGES`
+- `get_range_band(dist, kind)`, `compute_range_state(my_kind, his_kind, dist)` - A distance against one weapon ("too_close", "in", "out"), and against both, first test wins:
+  `too_close` inside my min, `outranged` inside his effective while his effective x 1.2 stays short of my optimal, `outranging` past that reach and inside my effective
 - `get_health_frac(npc)` - NPC health as a 0..1 fraction, the maneuver need's hurt input read through xcombat. The "how low is hurt" threshold stays with the caller
 - `sees(npc, obj)`, `sees_within(npc, obj, radius)`, `get_unseen_ms(npc, enemy, tg)`, `get_track_pos(npc, enemy, sees)` - Enemy-memory reads.
   Visible right now (the engine's accumulated visible_now).

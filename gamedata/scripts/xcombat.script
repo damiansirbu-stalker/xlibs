@@ -25,15 +25,19 @@ xcombat.SNIPER_KINDS = {
     w_sniper = true,
 }
 
+-- Metres per weapon kind: min, closer the weapon works against him; optimal, where he chooses to fight; effective, past this a hit is unlikely.
 xcombat.WEAPON_RANGES = {
-    w_melee     = { min = 0,  max = 2   },
-    w_pistol    = { min = 2,  max = 20  },
-    w_shotgun   = { min = 2,  max = 15  },
-    w_smg       = { min = 2,  max = 30  },
-    w_rifle     = { min = 3,  max = 80  },
-    w_sniper    = { min = 10, max = 150 },
-    w_explosive = { min = 10, max = 100 },
+    w_melee     = { min = 0,  optimal = 1,  effective = 2   },
+    w_shotgun   = { min = 0,  optimal = 5,  effective = 15  },
+    w_pistol    = { min = 2,  optimal = 8,  effective = 25  },
+    w_smg       = { min = 3,  optimal = 12, effective = 40  },
+    w_rifle     = { min = 10, optimal = 20, effective = 80  },
+    w_sniper    = { min = 20, optimal = 50, effective = 150 },
+    w_explosive = { min = 20, optimal = 40, effective = 100 },
 }
+
+-- Past his effective x this he is out of reach with a margin, so a range label does not flicker at the edge.
+local RANGE_DEAD_BAND = 1.2
 
 -- Weapon kinds an NPC can hold and fight with; w_explosive is excluded so a mid-throw NPC classifies by its slotted firearm.
 local HELD_WEAPON_KINDS = {
@@ -463,18 +467,17 @@ function xcombat.get_weapon_kind(npc, hands_only)
     return kind
 end
 
---- Engagement range band { min, max } in metres for a weapon kind. Unknown kinds fall back to the rifle band so any armed NPC has a usable range.
+--- The distances { min, optimal, effective } in metres for a weapon kind. Unknown kinds fall back to the rifle so any armed NPC has usable distances.
 --- @safety SAFE - pure table lookup
 --- @cost O(1) | 0 luabind
 --- @param kind string weapon kind
---- @return table { min = number, max = number }
+--- @return table { min = number, optimal = number, effective = number }
 function xcombat.get_weapon_range(kind)
     return xcombat.WEAPON_RANGES[kind] or xcombat.WEAPON_RANGES.w_rifle
 end
 
---- The range band a distance falls in against a weapon kind: "too_close" (under the minimum), "in" (effective), "out" (past the maximum).
---- The one range primitive; band compares read it instead of raw min/max compares.
---- @safety SAFE - unknown kinds read the rifle band via get_weapon_range
+--- The range band a distance falls in against a weapon kind: "too_close" (under the minimum), "in" (up to effective), "out" (past effective).
+--- @safety SAFE - unknown kinds read the rifle via get_weapon_range
 --- @cost O(1) | 0 luabind (table lookup + two compares)
 --- @param dist number metres to the target
 --- @param kind string weapon kind
@@ -482,8 +485,26 @@ end
 function xcombat.get_range_band(dist, kind)
     local band = xcombat.get_weapon_range(kind)
     if dist < band.min then return "too_close" end
-    if dist <= band.max then return "in" end
+    if dist <= band.effective then return "in" end
     return "out"
+end
+
+--- The range state of my weapon against his at a distance; first test wins, so against one enemy the labels never overlap.
+--- "too_close" inside my min, "outranged" inside his effective with his reach short of my optimal, "outranging" past his reach inside my effective.
+--- @safety SAFE - nil or unknown kinds read the rifle via get_weapon_range
+--- @cost O(1) | 0 luabind (two table lookups + four compares)
+--- @param my_kind string|nil my weapon kind
+--- @param his_kind string|nil his weapon kind
+--- @param dist number metres between us
+--- @return string|nil "too_close" | "outranged" | "outranging" | nil
+function xcombat.compute_range_state(my_kind, his_kind, dist)
+    local my = xcombat.get_weapon_range(my_kind)
+    if dist < my.min then return "too_close" end
+    local his = xcombat.get_weapon_range(his_kind)
+    local reach = his.effective * RANGE_DEAD_BAND
+    if dist <= his.effective and reach < my.optimal then return "outranged" end
+    if dist > reach and dist <= my.effective then return "outranging" end
+    return nil
 end
 
 -- Engine fire-queue bands per weapon kind, static by design (anomaly/m_stalker.ltx:826-909; kind mapping stalker_combat_action_base.cpp:94-220).
