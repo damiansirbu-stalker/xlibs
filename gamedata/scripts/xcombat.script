@@ -228,12 +228,12 @@ end
 -- axis = { npc_pos, nx, nz, dist, thresh_sqr }, precomputed once by the caller.
 -- @cost O(1) | 0 luabind (pure vector field math)
 local function _is_on_line(member_pos, axis)
-    local mx = member_pos.x - axis.npc_pos.x
-    local mz = member_pos.z - axis.npc_pos.z
-    local along = mx * axis.nx + mz * axis.nz
+    local offset_x = member_pos.x - axis.npc_pos.x
+    local offset_z = member_pos.z - axis.npc_pos.z
+    local along = offset_x * axis.nx + offset_z * axis.nz
     if along <= 0 or along >= axis.dist then return false end
-    local perp_x = mx - along * axis.nx
-    local perp_z = mz - along * axis.nz
+    local perp_x = offset_x - along * axis.nx
+    local perp_z = offset_z - along * axis.nz
     return perp_x*perp_x + perp_z*perp_z < axis.thresh_sqr
 end
 
@@ -1092,14 +1092,14 @@ function xcombat.has_body_in_lane(origin_pos, target_pos, body_pos, lateral_thre
     local dz = target_pos.z - origin_pos.z
     local dist = math_sqrt(dx*dx + dy*dy + dz*dz)
     if dist < 0.1 then return false end
-    local mx = body_pos.x - origin_pos.x
-    local my = body_pos.y - origin_pos.y
-    local mz = body_pos.z - origin_pos.z
-    local along = (mx*dx + my*dy + mz*dz) / dist
+    local offset_x = body_pos.x - origin_pos.x
+    local offset_y = body_pos.y - origin_pos.y
+    local offset_z = body_pos.z - origin_pos.z
+    local along = (offset_x*dx + offset_y*dy + offset_z*dz) / dist
     if along <= 0 or along >= dist then return false end
-    local px = mx - along * (dx / dist)
-    local py = my - along * (dy / dist)
-    local pz = mz - along * (dz / dist)
+    local px = offset_x - along * (dx / dist)
+    local py = offset_y - along * (dy / dist)
+    local pz = offset_z - along * (dz / dist)
     return px*px + py*py + pz*pz < lateral_thresh_m * lateral_thresh_m
 end
 

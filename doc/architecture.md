@@ -529,24 +529,24 @@ Sound wrap:
 - a per-sound metadata registry plus a delivered-loudness model (`load_meta`, `get_meta`, `compute_delivered_loudness`)
 - the measured loudness of the final mix (`get_output_loudness`)
 - the trace tail of one play (`compute_verdict`, `format_play_detail`)
-- vanilla's Lua channel play and channel config (`compute_spawn_dist`, `compute_spawn_pos`, `compute_channel_volume`, `get_channel_index`, `get_ambient_state`, `read_active_channels`)
-- the falloff blob of an ogg read from its bytes (`parse_blob`), and the canonical path key (`format_key`)
+- vanilla's Lua channel play and channel config (`compute_sound_dist`, `compute_sound_pos`, `compute_channel_volume`, `get_channel_index`, `get_curr_ambient`, `read_active_channels`)
+- the ogg comment of an ogg read from its bytes (`parse_ogg_comment`), and the canonical path key (`format_key`)
 
 `play_at` opts: `position`, `volume`, `s2d`, `delay` in seconds, `type` (an `snd_type` value, the typed constructor; untyped plays as `no_sound`, which walls occlude), and `min_distance` with `max_distance` to override the file's falloff.
 `unfiltered` hides the play from every seam listener: the flag is set around `play_at_pos`, whose seam fires inside the call (`script_sound.cpp:28-33`), so a tool hears the exact file another mod's listener would swap or veto.
 The override is written only once the play has a voice, since `set_range` does nothing without one and builds before release 2026.11.21 crash on the distance setters then.
 
 Vanilla's Lua channel loop (`sound_ambient.script:119-165`) keeps its math inside `update_ambient` with no callable form, so xsound holds the one cited copy that DiegeticDread, DiegeticAmbience and TestZone call.
-`compute_spawn_dist(min_dist, max_dist)` rolls `math.random(spawn_min, max_dist) / 2`, spawn_min the band's middle above ground and its min underground, clamped to the max.
-`compute_spawn_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume)` is the indoor table times the slider the caller passes.
+`compute_sound_dist(min_dist, max_dist)` rolls `math.random(low_end, max_dist) / 2`, low_end the band's middle above ground and its min underground, clamped to the max.
+`compute_sound_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume)` is the indoor table times the slider the caller passes.
 `get_channel_index()` walks `environment\sound_channels.ltx` once per Lua state, the root the engine opens, so the includes merge and a DLTX overlay applies (`dltx.md`, the root-file rule).
-It holds `channels[name]` (the raw pool, `ambient\no_sound` kept as vanilla picks it, min, max, height, indoor, periods, with defaults for a missing key) and `owners[key]`, the channels that list each file.
+It holds `channels[name]` (`sounds` as listed, `ambient\no_sound` kept as vanilla picks it, `min_dist`, `max_dist`, height, indoor, periods, with defaults for a missing key) and `owners[key]`, the channels that list each file.
 `read_active_channels(level, state)` is the channel list vanilla's loop rotates, repeats and undefined names dropped. A per-hour cache stays with the caller.
 `format_play_detail(path, dist, volume, floor)` is the shared trace tail, distance, delivered dB, verdict and profile, and the floor is the caller's.
-`parse_blob(bytes)` reads the comment header's first comment, versions 0x0001 to 0x0003, from `xfs.read_bytes`. A sound's falloff is never read from a `sound_object`.
+`parse_ogg_comment(bytes)` reads the comment header's first comment, versions 0x0001 to 0x0003, from `xfs.read_bytes`. A sound's falloff is never read from a `sound_object`.
 
 Sound metadata is a write-once registry feeding a pure loudness model.
-A mod's build emits a table of per-sound measured facts, and the mod loads it once with `load_meta(rows)` (path -> `{ lufs, crest, peak, bv, mn, mx }`, keys lowercase with backslashes, no .ogg).
+A mod's build emits a table of per-sound measured facts, and the mod loads it once with `load_meta(rows)` (path -> `{ lufs, crest, peak, base_volume, min_distance, max_distance }`, keys lowercase with backslashes, no .ogg).
 Any consumer reads a profile with `get_meta(path)`, a plain table lookup that makes no bridge call.
 `compute_delivered_loudness(profile, dist, volume)` returns the delivered dB of one play at a 3D distance (nil = at-ear) and a script volume (nil = 1.0).
 The model is the xray gain chain at effects slider 1.0, read from `SoundRender_Emitter_FSM.cpp` and `SoundRender_TargetA.cpp`.

@@ -9,6 +9,9 @@
 
   xsound
     - Added an unfiltered option to play_at. The play reaches no other mod's sound listener, so a tool hears the exact file.
+    - Changed the sound names to the ones X-Ray and Anomaly use. parse_blob is parse_ogg_comment, and it returns min_distance, max_distance, base_volume and max_ai_distance.
+      A profile from get_meta holds base_volume, min_distance and max_distance in place of bv, mn and mx. A channel record lists its files under sounds, not pool.
+      compute_spawn_dist and compute_spawn_pos are compute_sound_dist and compute_sound_pos, and get_ambient_state is get_curr_ambient.
 
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
