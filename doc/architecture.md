@@ -533,6 +533,7 @@ Sound wrap:
 - the falloff blob of an ogg read from its bytes (`parse_blob`), and the canonical path key (`format_key`)
 
 `play_at` opts: `position`, `volume`, `s2d`, `delay` in seconds, `type` (an `snd_type` value, the typed constructor; untyped plays as `no_sound`, which walls occlude), and `min_distance` with `max_distance` to override the file's falloff.
+`unfiltered` hides the play from every seam listener: the flag is set around `play_at_pos`, whose seam fires inside the call (`script_sound.cpp:28-33`), so a tool hears the exact file another mod's listener would swap or veto.
 The override is written only once the play has a voice, since `set_range` does nothing without one and builds before release 2026.11.21 crash on the distance setters then.
 
 Vanilla's Lua channel loop (`sound_ambient.script:119-165`) keeps its math inside `update_ambient` with no callable form, so xsound holds the one cited copy that DiegeticDread, DiegeticAmbience and TestZone call.

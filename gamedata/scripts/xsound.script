@@ -7,6 +7,8 @@ local _registered = false
 local _last_tick = 0
 local TICK_MS = 100
 local _meta = {}
+-- Set around an unfiltered play_at, so the seams it fires skip every listener.
+local _is_unfiltered = false
 local LOUDNESS_ROLLOFF = 0.75
 local LOUDNESS_CULL = 0.01
 
@@ -128,7 +130,7 @@ local function _create_dispatcher(list)
     return function(...)
         local arg_count = select("#", ...)
         local result = select(arg_count, ...)
-        if type(result) ~= "table" then return end
+        if type(result) ~= "table" or _is_unfiltered then return end
         local mult = 1.0
         for i = 1, #list do
             local ret = list[i](...)
@@ -277,7 +279,7 @@ end
 --- @src anomaly/sound_ambient.script:144-165 (call shape); xray script_sound.cpp:62-69 (GC cut); script_sound_script.cpp:40 (the typed constructor)
 --- @src xray/xrSound/SoundRender_Emitter_StartStop.cpp:8-23 (start copies the blob once, so a range set right after a delayed start holds)
 --- @param snd_path string Sound path (backslashes, no .ogg)
---- @param opts table|nil { position, volume (1.0), s2d, delay (s), type (snd_type), min_distance + max_distance (falloff override) }
+--- @param opts table|nil { position, volume (1.0), s2d, delay (s), type (snd_type), min_distance + max_distance, unfiltered (no listener) }
 --- @return number|nil Handle for stop_shot/stop_shots, nil when not playable
 function play_at(snd_path, opts)
     local actor = db.actor
@@ -286,7 +288,9 @@ function play_at(snd_path, opts)
     local snd = opts.type and sound_object_t(snd_path, opts.type) or sound_object_t(snd_path)
     if not snd then return nil end
     local flags = opts.s2d and sound_object_t.s2d or sound_object_t.s3d
+    _is_unfiltered = opts.unfiltered == true
     snd:play_at_pos(actor, opts.position or vector():set(0, 0, 0), opts.delay or 0, flags)
+    _is_unfiltered = false
     local volume = opts.volume or 1.0
     snd.volume = volume
     if opts.min_distance and opts.max_distance and snd:playing() then

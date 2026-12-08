@@ -7,6 +7,9 @@
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
 
+  xsound
+    - Added an unfiltered option to play_at. The play reaches no other mod's sound listener, so a tool hears the exact file.
+
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
 
