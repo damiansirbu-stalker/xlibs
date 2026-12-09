@@ -103,7 +103,7 @@ Modded exes: themrdemonized 20250908 or newer, or AOEngine v0.5.2 or newer. The 
 
 Configuration:
 No configuration needed. On the first save load of each game launch, each of my mods asks GitHub during the loading screen whether a newer release is out.
-A newer version shows at the foot of that mod's MCM page, and in a PDA message once a day. Check for update in a mod's Development tab asks right away.
+A newer version shows at the foot of that mod's MCM page. Check for updates at launch in a mod's Development tab turns its check off, and Check for update asks right away.
 GitHub sees your IP address and the names of the mods it checks. Each request carries only the mod's name and the word xlibs, with no save data, settings or player name.
 
 Compatibility:

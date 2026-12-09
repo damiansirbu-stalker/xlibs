@@ -809,6 +809,7 @@ Unscriptable NPC/squad tables used by `xcreature.is_unscriptable` and `xsquad.is
 - `run_update_check`, `show_update_check` and `show_update_news` return what they did after their message: the outcome, the HTTP code and the failure, or the count and whether it posted. xlibs logs nothing, so the caller traces them
 
 Each published mod checks itself. The shared `_init` gate calls `run_update_check(manifest)` in `on_game_start`, during the loading screen, and writes the answer to the mod's log.
+The player can turn it off with Check for updates at launch. The gate reads that option from `axr_options.ltx` at the MCM path the manifest's `mcm` names, and a mod without `mcm` never checks.
 The gate's `show_update_check` forwards the Check for update button in the mod's Development tab.
 MCM hides the main menu that owns the message line while it is open. The button closes MCM first, as the xmcm reset does.
 A request blocks the game thread. The automatic checks of one load share a 5 s budget and run once per launch per mod, and a click gets a separate 5 s budget.
@@ -818,9 +819,10 @@ Each mod keeps its state in a separate file on the appdata root, `<name>_update.
 `offline` is the launch that found no network, and `notified` is the day of the last PDA message.
 A reply with no status code marks the launch offline and skips the rest of its automatic checks. A forced check that succeeds clears the mark.
 403 or 429 reads as GitHub's limit, 404 or a tag that is not x.y.z as no release, and any other failure as GitHub unavailable.
-The update line under the compatibility line at the foot of the mod's MCM page shows the stored check. A PDA message on entering the game, once a day, lists every mod with a newer release.
+The update line under the compatibility line at the foot of the mod's MCM page shows the stored check.
+The gates no longer post the PDA message, so `show_update_news` and its `notified` mark only serve gates from older mod releases, until the next xlibs release removes them.
 The gate writes its lines through the mod's own logger, named like the mod, one tick after the first frame, once the mod has applied its MCM log level. The checks' traces are DEBUG lines.
-Each gate also runs the check for xlibs, whose launch mark lets only the first gate ask, and arms `show_update_news` for the first frame.
+Each gate whose check is on also runs the check for xlibs, whose launch mark lets only the first gate ask.
 xlibs itself registers no callback, as the xlibs Rules require, and its day mark keeps the PDA message to one.
 The list comes from manifests already loaded, read with `rawget(_G, name)`. The check never loads another author's script.
 Every player text lives in `ui_st_mcm_xlibs.xml` under `st_xlibs_update_*`, in English and Russian.
