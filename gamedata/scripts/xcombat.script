@@ -704,6 +704,26 @@ function xcombat.get_cover_state(npc)
     return storage:property(stalker_ids.property_in_cover), storage:property(stalker_ids.property_looked_out), storage:property(stalker_ids.property_position_holded)
 end
 
+--- Stop xray's sudden attack on a stalker: write the combat planner's UseSuddenness false, so the planner takes its normal chain on its next update.
+--- xray sets the flag at every start of the combat planner and asks nobody, and while it is on sudden_attack is the only open action.
+--- @safety SAFE - nil-guarded end to end; false when there is no initialized manager, combat planner or current combat action to write through
+--- @cost O(1) | 7 luabind trivial (manager, initialized, action, cast_planner, initialized, current_action, 1 stored property write)
+--- @src xray/stalker_combat_planner.cpp:151,171-185 (set at initialize), :503 (the action needing it), xray/stalker_combat_actions.cpp:1388 (xray's clear)
+--- @src xray/action_base_script.cpp:22 (an action's storage is the planner's own; the planner's field hands Lua a copy), xray/property_storage_script.cpp:21
+--- @param npc game_object stalker
+--- @return boolean true when the flag was written
+function xcombat.stop_sudden_attack(npc)
+    if not npc then return false end
+    local mgr = npc:motivation_action_manager()
+    if not (mgr and mgr:initialized()) then return false end
+    local planner = cast_planner(mgr:action(stalker_ids.action_combat_planner))
+    local action = planner and planner:initialized() and planner:current_action()
+    local storage = action and action.storage
+    if not storage then return false end
+    storage:set_property(stalker_ids.property_use_suddenness, false)
+    return true
+end
+
 --- The sight manager's CURRENT sight target and mode - the pair the state machinery's direction evaluator gates fire on for a look_object order.
 --- During a zero-shot hold this is the field that shows whether the ordered look_object was ever accepted.
 --- @safety SAFE - nil-guarded npc and params
@@ -1364,6 +1384,21 @@ function xcombat.on_action_switch(fn)
     if callbacks_gameobject == nil then return false end
     if type(rawget(_G, "CAI_Stalker__AllowCombatActionSwitch")) ~= "function" then return false end
     RegisterScriptCallback("npc_on_combat_action_switch", fn)
+    return true
+end
+
+--- Register fn on the combat body-state ask (npc_on_combat_set_body_state): fn(npc, world_operator, body_state, flags), flags.body_state the answer.
+--- Registers ONLY when the ask exists and returns whether it did; several combat actions ask on every planner update, so fn must be cheap.
+--- @safety SAFE - registers only behind the functor probe, false on any absent path
+--- @cost O(1) | one-time registration, 2 table reads per repeat call
+--- @src xray/stalker_movement_manager_base_inline.h:51-59 (the ask), xray gamedata callbacks_gameobject.script (CAI_Stalker__CombatSetBodyState forwarder)
+--- @param fn function subscriber fn(npc, world_operator, body_state, flags)
+--- @return boolean true when registered on the engine callback, false when this exe never asks
+function xcombat.on_combat_body_state(fn)
+    if type(fn) ~= "function" then return false end
+    if callbacks_gameobject == nil then return false end
+    if type(rawget(_G, "CAI_Stalker__CombatSetBodyState")) ~= "function" then return false end
+    RegisterScriptCallback("npc_on_combat_set_body_state", fn)
     return true
 end
 

@@ -175,6 +175,7 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
 - `get_operator(npc)`, `get_combat_action(npc)`, `get_facing(npc)`, `get_facing_offset(npc, pos)` - Current brain operator by name (engine entries, generic schemes, the takeover), the combat sub-planner's current action one level below "combat" (kill_enemy/take_cover/...), facing (the camera for the player, the head for a stalker, the body for a monster), facing offset on the ground plane (degrees)
 - `get_cover_state(npc)` - The combat planner's stored cover bookkeeping as one guarded read: (in_cover, looked_out, position_held).
   These are engine beliefs (cover state the planner tracked), nil when there is no planner to ask.
+- `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
 - `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict
 - `is_facing(obj, pos, cone)`, `is_in_sight(viewer, target, cone)`, `is_enemy_watching(enemy, target, cone)` - the facing cone, then the eye-to-center line with both bodies skipped and the cone widened by the body's size, then a weapon in hand
 - `has_obstacle_between(a, b)`, `has_shot_obstacle(a, b)`, `has_friendly_lane(npc, a, b, thresh)` - Chest-height object-aware rays.
@@ -218,6 +219,7 @@ Consumers call unconditionally, and the engine geometry switches on by itself wh
   Floor: the engine gate order from floor primitives (height gap, capped clearance ray, see-now, 10s unseen window with an automatic weapon).
   Constants track the ai_fire_* cvars when the exe has them.
 - `on_action_switch(fn)` - Register fn on the npc_on_combat_action_switch veto. Registers only when the seam exists and returns whether it did. Enhancement-only, no floor imitation possible
+- `on_combat_body_state(fn)` - Register fn on the npc_on_combat_set_body_state ask, behind the same functor probe. Returns whether it registered
 
 ### xmonster.script - Monster Combat Surface
 

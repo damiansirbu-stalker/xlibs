@@ -19,6 +19,8 @@
   xcombat
     - Changed WEAPON_RANGES to three distances per weapon kind, min, optimal and effective, in place of min and max. get_range_band reads effective.
     - Added compute_range_state. It says whether an enemy is too close, outranges you, or is outranged by you, from both weapons and the distance.
+    - Added stop_sudden_attack. It ends X-Ray's sudden attack, the straight walk at an enemy who does not see the stalker, and he goes back to his normal combat actions.
+    - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
 
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
