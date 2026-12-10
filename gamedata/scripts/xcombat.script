@@ -87,6 +87,8 @@ local AUTO_WEAPON_TYPES = { [6] = true, [7] = true, [8] = true, [10] = true }
 -- best_cover cost grows ~r^2 with the radius: ~15us at r10, ~50us at r20, 55-115us at r30 per scan, flat under load.
 local COVER_MIN_DIST = 1
 local COVER_MAX_DIST = 30
+-- A search this small finds no cover and leaves the evaluator's stored pick nil; X-Ray scores that pick again within 3 x radius (cover_manager_inline.h:69-81).
+local COVER_CLEAR_M = 0.1
 -- Concealment floor on min(stand,crouch) openness toward the threat: STRICT near-solid, LENIENT decent partial.
 xcombat.COVER_FLOOR = {
     STRICT  = 0.3,
@@ -369,12 +371,22 @@ local function _find_toward(npc, from_lvid, dir, step)
     return nil
 end
 
--- One cover probe: best_cover at `radius`, floored toward cfg.threat_pos, unclaimed, no closer than cfg.give_ground.
--- cfg = {threat_pos, search_pos, max_dist, give_ground, floor, owner_id}, built once by the caller.
--- @cost O(covers-in-radius) | 1 best_cover heavy + 1 ledger read + 2 baked reads
+-- Empty the stalker's cover evaluator of its last pick: the first call sets its last radius, the larger second one must search and finds nothing.
+-- @cost O(1) | 2 best_cover trivial (a quadtree query of under half a metre)
+local function _clear_cover_pick(npc, cfg)
+    npc:best_cover(cfg.search_pos, cfg.threat_pos, COVER_CLEAR_M, COVER_MIN_DIST, cfg.max_dist)
+    npc:best_cover(cfg.search_pos, cfg.threat_pos, COVER_CLEAR_M * 2, COVER_MIN_DIST, cfg.max_dist)
+end
+
+-- One cover probe: best_cover within `radius` of cfg.search_pos, floored toward cfg.threat_pos, unclaimed, no closer than cfg.give_ground.
+-- The evaluator is emptied before the search, so its last pick cannot win from elsewhere, and after it, so X-Ray's own next search starts clean.
+-- @cost O(covers-in-radius) | 1 best_cover heavy + 4 trivial + 1 ledger read + 2 baked reads
 local function _find_cover_at(npc, radius, cfg)
+    _clear_cover_pick(npc, cfg)
     local cover = npc:best_cover(cfg.search_pos, cfg.threat_pos, radius, cfg.give_ground or COVER_MIN_DIST, cfg.max_dist)
+    _clear_cover_pick(npc, cfg)
     if not cover then return nil end
+    if cover:position():distance_to_sqr(cfg.search_pos) > radius * radius then return nil end
     local vid = cover:level_vertex_id()
     local owner = db.used_level_vertex_ids[vid]
     if owner and owner ~= cfg.owner_id then return nil end
