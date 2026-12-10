@@ -1,6 +1,6 @@
 --- xinventory: NPC inventory categorization, slot semantics, item lifecycle
 
-local pairs, ipairs, IsItem, IsWeapon, tonumber = pairs, ipairs, IsItem, IsWeapon, tonumber
+local pairs, ipairs, IsItem, IsWeapon, IsStalker, tonumber = pairs, ipairs, IsItem, IsWeapon, IsStalker, tonumber
 local table_sort, math_floor = table.sort, math.floor
 local string_match, string_sub = string.match, string.sub
 local parse_list, alife_release_id, alife_create_item, alife_object = parse_list, alife_release_id, alife_create_item, alife_object
@@ -439,11 +439,11 @@ function get_equipped_helmet(npc)
     return npc:item_in_slot(SLOT_HELMET)
 end
 
---- Get the set of item ids equipped across the protected main slots - the walkers' one-lookup equipped check.
---- SLOT_GRENADE is deliberately excluded: a slotted grenade is a throwable the policy must still manage, not protected gear.
---- @safety SAFE - nil-guarded npc; item_in_slot nil-safe per slot
---- @cost O(1) | 13 luabind trivial (item_in_slot per protected slot)
---- @src xray/xrServerEntities/inventory_space.h(7-43)
+--- Get the ids of the main slots but SLOT_GRENADE, plus a stalker's held item and chosen gun - the walkers' one-lookup equipped check.
+--- A chosen gun released from the bag can crash an exe without the fix 25c89953c (architecture.md "NPC slot accessors").
+--- @safety SAFE - nil-guarded npc; item_in_slot nil-safe per slot; best_weapon only on stalkers, which logs an error on others
+--- @cost O(n inventory) | 13 item_in_slot + active_item + best_weapon, which re-picks over the inventory
+--- @src xray/xrServerEntities/inventory_space.h(7-43), xray/xrGame/ai/stalker/ai_stalker_fire.cpp(470-476)
 --- @param npc game_object
 --- @return table { [item_id] = true, ... }
 function get_equipped_ids(npc)
@@ -453,13 +453,19 @@ function get_equipped_ids(npc)
         local it = slot ~= SLOT_GRENADE and npc:item_in_slot(slot)
         if it then _ids[it:id()] = true end
     end
+    if IsStalker(npc) then
+        local held = npc:active_item()
+        if held then _ids[held:id()] = true end
+        local chosen = npc:best_weapon()
+        if chosen then _ids[chosen:id()] = true end
+    end
     return _ids
 end
 
 --- Build the canonical opts table for get_category from an online NPC; build once, thread into every get_category call.
 --- Snapshot semantics: captured once, used within the single Lua call that built it; the two guns ride along for the attachment fit check.
 --- @safety SAFE - nil-guarded npc; returns empty opts when npc nil
---- @cost O(1) | up to 17 luabind trivial (14 item_in_slot via get_equipped_ids + 2 item_in_slot pistol/rifle + 1 id) + 2 luabind heavy (section shared_str)
+--- @cost O(n inventory) | get_equipped_ids + 2 item_in_slot pistol/rifle + 1 id + 2 luabind heavy (section shared_str)
 --- @src xray/xrServerEntities/inventory_space.h, xray/xrGame/script_game_object_inventory_owner.cpp(1605)
 --- @param npc game_object Online NPC
 --- @return table { equipped_ids, equipped_pistol, equipped_rifle, equipped_pistol_sec, equipped_rifle_sec, npc_id }

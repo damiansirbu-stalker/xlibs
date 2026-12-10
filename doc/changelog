@@ -15,6 +15,10 @@
 
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
+    - Fixed a crash when a mod removed the gun a stalker had chosen as his best weapon while it was still in his bag.
+      get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.
+      The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
+      Of the modded exes only 2026.11.09-pre-mt carries X-Ray's fix, and every other one, 2026.11.27 included, can crash.
 
   xcombat
     - Changed WEAPON_RANGES to three distances per weapon kind, min, optimal and effective, in place of min and max. get_range_band reads effective.

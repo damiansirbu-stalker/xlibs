@@ -336,7 +336,8 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 
 **NPC slot accessors**:
 - `get_equipped_knife(npc)`, `get_equipped_pistol(npc)`, `get_equipped_rifle(npc)`, `get_equipped_grenade(npc)`, `get_equipped_outfit(npc)`, `get_equipped_helmet(npc)`
-- `get_equipped_ids(npc)` - set of item ids across slots 1..LAST_MAIN_SLOT
+- `get_equipped_ids(npc)` - set of item ids across slots 1..LAST_MAIN_SLOT, plus a stalker's `active_item()` and `best_weapon()`.
+  The chosen gun can sit in the bag, and an exe without commit 25c89953c (of the releases only 2026.11.09-pre-mt has it) keeps `m_best_item_to_kill` after that gun is released (`ai_stalker_fire.cpp:470-476`), so his next `best_weapon()` can read a freed object and crash.
 - `get_category_opts(npc)` - canonical opts builder: `{ equipped_ids, equipped_pistol, equipped_rifle, equipped_pistol_sec, equipped_rifle_sec, npc_id }` for `get_category`.
   The two gun objects feed the attachment fit check. Opts is a snapshot: build it, use it in the same Lua call, drop it.
 
