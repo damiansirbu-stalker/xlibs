@@ -25,10 +25,10 @@
     - Added compute_range_state. It says whether an enemy is too close, outranges you, or is outranged by you, from both weapons and the distance.
     - Added stop_sudden_attack. It ends X-Ray's sudden attack, the straight walk at an enemy who does not see the stalker, and he goes back to his normal combat actions.
     - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns none when no heading he can walk reaches it.
-    - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
-
     - Fixed get_best_cover and get_quick_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.
       Every search now starts clean and leaves nothing behind for X-Ray's own next search, and every pick is checked against the radius.
+    - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
+
   xfs
     - Added register_mount. A folder under a mount gets its own mount, and update_index rescans that folder alone, in well under a millisecond instead of half a second for the whole sounds folder. It returns false on an exe older than the FS_Path fix.
 
