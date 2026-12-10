@@ -216,13 +216,31 @@ end
 --- Rescan the loose files under a mount so the index sees files written since the game started; archives stay as they are.
 --- The cost grows with the loose files under the mount: about 500 ms for $game_sounds$ on a modded install.
 --- @src xray/xrGame/fs_registrator_script.cpp:25-28 (rescan_path only flags), xray/xrCore/LocatorAPI.cpp:1655-1694 (rescan_pathes walks the disk)
---- @safety SAFE - a flagged path rescans in place; an unknown mount alias asserts, so pass only a mount from fsgame.ltx.
+--- @safety SAFE - a flagged path rescans in place; an unknown mount alias asserts, so pass only a mount from fsgame.ltx or register_mount.
 --- @cost 2 luabind + a disk walk of the mount's loose files
 --- @param mount string The FS mount point (e.g. "$game_sounds$")
 function update_index(mount)
     local fs = getFS()
     fs:rescan_path(mount)
     fs:rescan_pathes()
+end
+
+--- Give a folder under a mount its own mount, so update_index(mount) rescans that folder alone; false on an exe without FS_Path.
+--- The root keeps the engine's form, since the index keys a file by its path text; the mount lasts the process, so a reload finds it.
+--- @src xray/xrCore/LocatorAPI.cpp:1710-1719 (append_path walks the folder once; its duplicate check is debug only)
+--- @src xray/xrGame/fs_registrator_script.cpp:219 (FS_Path registered by themrdemonized/xray-monolith PR #880; without it the call stops the script)
+--- @safety SAFE - checks the mount, then the FS_Path class, before append_path; the folder should exist, a missing one registers empty.
+--- @cost 2 luabind once registered | first call: 4 luabind + a walk of the folder (183 us for an empty one, anomaly-pc 2026-12-10)
+--- @param mount string The new mount name (e.g. "$sound_tool_cache$")
+--- @param parent string The mount the folder sits under (e.g. "$game_sounds$")
+--- @param rel string The folder relative to the parent, ending in a backslash
+--- @return boolean True when the mount exists after the call
+function register_mount(mount, parent, rel)
+    local fs = getFS()
+    if fs:path_exist(mount) then return true end
+    if rawget(_G, "FS_Path") == nil then return false end
+    fs:append_path(mount, fs:update_path(parent, ""), rel, false)
+    return true
 end
 
 --- List the subfolders and files directly inside a real folder on disk, hidden entries skipped; empty lists for a missing folder or no ffi.
