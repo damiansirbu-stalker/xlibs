@@ -31,7 +31,7 @@ xcombat.WEAPON_RANGES = {
     w_shotgun   = { min = 0,  optimal = 5,  effective = 15  },
     w_pistol    = { min = 2,  optimal = 8,  effective = 25  },
     w_smg       = { min = 3,  optimal = 12, effective = 40  },
-    w_rifle     = { min = 10, optimal = 20, effective = 80  },
+    w_rifle     = { min = 5,  optimal = 20, effective = 80  },
     w_sniper    = { min = 20, optimal = 50, effective = 150 },
     w_explosive = { min = 20, optimal = 40, effective = 100 },
 }
@@ -385,8 +385,8 @@ local function _find_cover_at(npc, radius, cfg)
     return vid
 end
 
--- One flee-lane probe: a free reachable vertex the full distance_m along dir AND a clear straight run lane out to it.
--- The ray is the NPC's own run lane (it tests objects too) and the vertex must reach the full distance, no partial.
+-- One lane probe: a free reachable vertex up to distance_m along dir AND a clear straight run lane out to it.
+-- The ray is the NPC's own run lane (it tests objects too); the vertex is the farthest the navmesh allows, so the lane may end short.
 -- @cost O(1) | 1 vertex_in_direction trivial + accessible medium + 1 raycast
 local function _find_free_lane(npc, own_lvid, npc_pos, dir, distance_m)
     local vid = level.vertex_in_direction(own_lvid, dir, distance_m)
@@ -419,6 +419,35 @@ local function _find_lane_offset(npc, own_lvid, npc_pos, away_dir, offset_deg, d
         dir:set(away_dir.x * cos_a - away_dir.z * sin_a, 0, away_dir.x * sin_a + away_dir.z * cos_a)
         local vid = _find_free_lane(npc, own_lvid, npc_pos, dir, distance_m)
         if vid then return vid end
+    end
+    return nil
+end
+
+-- One back-lane heading: the walk along dir that ends lane.aim_sqr from the threat, taken when his walk covers it and its end stands past lane.min_sqr.
+-- @cost O(1) | 1 lane probe (vertex_in_direction + accessible + raycast) + 1 vertex_position
+local function _find_back_heading(npc, lane, dir, cos_a)
+    local length = math_sqrt(lane.aim_sqr - lane.dist_sqr * (1 - cos_a * cos_a)) - lane.dist * cos_a
+    if length > lane.max_walk_m then return nil end
+    local vid = _find_free_lane(npc, lane.own_lvid, lane.npc_pos, dir, length)
+    if not vid then return nil end
+    if xmath.get_flat_dist(level.vertex_position(vid), lane.threat_pos) < lane.min_sqr then return nil end
+    return vid
+end
+
+-- The back-lane fan for one aim: straight away from the threat first, then each offset to both sides; the first heading that reaches wins.
+-- @cost O(n) headings | up to 2*max_spread/arc + 1 lane probes
+local function _find_back_fan(npc, lane, opts)
+    local away, dir = lane.away_dir, lane.dir
+    local offset_deg = 0
+    while offset_deg <= opts.max_spread_deg do
+        local angle = offset_deg * DEG_TO_RAD
+        local cos_a, sin_a = math_cos(angle), math_sin(angle)
+        local vid = _find_back_heading(npc, lane, dir:set(away.x * cos_a - away.z * sin_a, 0, away.x * sin_a + away.z * cos_a), cos_a)
+        if not vid and offset_deg > 0 then
+            vid = _find_back_heading(npc, lane, dir:set(away.x * cos_a + away.z * sin_a, 0, away.z * cos_a - away.x * sin_a), cos_a)
+        end
+        if vid then return vid end
+        offset_deg = offset_deg + opts.arc_deg
     end
     return nil
 end
@@ -1563,6 +1592,35 @@ function xcombat.find_free_lane(npc, away_dir, distance_m, arc_deg, max_spread_d
         end
     end
     return _find_toward_clear(npc, own, npc_pos, away_dir, distance_m)
+end
+
+--- Back-away destination: a clear lane whose end stands at least opts.min_m from threat_pos, aimed at opts.goal_m, on the heading nearest straight away.
+--- Each heading is asked the length that lands him at the aim and its end is measured; fans at goal_m, then halfway to min_m, skipping any past max_walk_m.
+--- @safety SAFE - nil when no heading reaches, when he stands on the threat, or when he already stands goal_m out
+--- @cost O(n) headings | up to 2*(2*max_spread/arc + 1) (vertex_in_direction + accessible + raycast + vertex_position)
+--- @src xray/level_script.cpp:419 (vertex_in_direction), xray/level_graph_vertex.cpp:211 (farthest_vertex_in_direction)
+--- @param npc game_object
+--- @param threat_pos vector the position to back away from
+--- @param opts table { goal_m, min_m, max_walk_m, arc_deg, max_spread_deg }, all required, arc_deg > 0
+--- @return number|nil lane end vertex id, or nil
+function xcombat.find_back_lane(npc, threat_pos, opts)
+    assert(threat_pos and opts and opts.goal_m and opts.min_m and opts.max_walk_m and opts.max_spread_deg and opts.arc_deg and opts.arc_deg > 0,
+        "xcombat.find_back_lane requires threat_pos and opts.goal_m, min_m, max_walk_m, arc_deg > 0, max_spread_deg")
+    local npc_pos = npc:position()
+    local dist_sqr = xmath.get_flat_dist(npc_pos, threat_pos)
+    if dist_sqr <= 0 or dist_sqr >= opts.goal_m * opts.goal_m then return nil end
+    local dist = math_sqrt(dist_sqr)
+    local lane = {
+        own_lvid = npc:level_vertex_id(), npc_pos = npc_pos, threat_pos = threat_pos, dist = dist, dist_sqr = dist_sqr,
+        away_dir = vector():set((npc_pos.x - threat_pos.x) / dist, 0, (npc_pos.z - threat_pos.z) / dist), dir = vector(),
+        aim_sqr = opts.goal_m * opts.goal_m, min_sqr = opts.min_m * opts.min_m, max_walk_m = opts.max_walk_m,
+    }
+    local vid = _find_back_fan(npc, lane, opts)
+    if vid then return vid end
+    local near_m = (opts.goal_m + opts.min_m) / 2
+    if near_m * near_m <= dist_sqr then return nil end
+    lane.aim_sqr = near_m * near_m
+    return _find_back_fan(npc, lane, opts)
 end
 
 --- Move the NPC toward vid, routing to the nearest accessible node if vid itself is blocked.

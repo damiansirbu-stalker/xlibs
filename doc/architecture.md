@@ -184,9 +184,10 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
   Static geometry only, blind to bodies (contrast the object-aware rays). See `doc/library/modding/cover-and-los-queries.md`
 - `is_concealed(lvid, dir, floor)`, `COVER_FLOOR` (`STRICT` 0.3, `LENIENT` 0.5) - True when the baked cover at the vertex hides toward `dir`: `min(stand,crouch)` openness under the floor.
   The same test the directional cover finders score a node by. A caller standing on a node they returned reads it concealed at the same floor.
-- `get_best_cover(npc, threat_pos, opts)`, `get_quick_cover(npc, threat_pos, opts)`, `get_safe_cover(npc, opts)`, `find_free_lane(npc, dir, m, arc, spread)` - cover and lane finders.
+- `get_best_cover(npc, threat_pos, opts)`, `get_quick_cover(npc, threat_pos, opts)`, `get_safe_cover(npc, opts)`, `find_free_lane(npc, dir, m, arc, spread)`, `find_back_lane(npc, threat_pos, opts)` - cover and lane finders.
   get_best_cover is the most-hidden node (STRICT floor, escalating near->far, give-ground) for a committed hold; get_quick_cover the nearest decent one (LENIENT floor, small radius) for a brief duck; get_safe_cover an omnidirectional hide (safe_cover + an all-round floor sampled over SAFE_DIRS).
-  All are claim-aware and search from the NPC's position; the directional two floor on `min(stand,crouch)` toward the threat, `opts.radius` required. find_free_lane is clear-lane fans. See `doc/library/modding/cover-and-los-queries.md`.
+  All are claim-aware and search from the NPC's position; the directional two floor on `min(stand,crouch)` toward the threat, `opts.radius` required. find_free_lane is clear-lane fans that take any ground away, shorter lanes included.
+  find_back_lane backs him away from a point: each heading is asked the length that ends `opts.goal_m` from it, the end is measured, and only one at least `opts.min_m` out and within `opts.max_walk_m` is returned. See `doc/library/modding/cover-and-los-queries.md`.
 - `send_to(npc, vid)`, `is_arrived(npc)` - Engine-routed movement (nearest-accessible fallback) and arrival truth
 - `is_indoor(pos)` - Indoor-level table plus a roof-and-wall raycast
 - `register_cover(lvid, owner_id)`, `release_cover(lvid, owner_id)` - Ownership-checked reservation over the VANILLA `db.used_level_vertex_ids` ledger, so a claim coordinates with vanilla cover schemes (axr_fight_from_cover and kin) and other AT NPCs; the get_*_cover finders consult it to skip a held node.
