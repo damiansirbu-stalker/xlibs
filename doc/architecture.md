@@ -445,6 +445,8 @@ local hostile = xsmart.has_enemy_squad(smart.id, "stalker")
 Smart property predicates (read from smart.props / engine fields):
 - `is_base(smart)`, `is_lair(smart)`, `is_resource(smart)`, `is_territory(smart)`
 - `has_surge_shelter(smart)` - Smart has surge shelter (emission-safe indoor)
+- `is_hub(smart)` - A hub: a smart where a trader, medic or mechanic works, by the game data. Static `xdata.hub_smarts` set, keyed by smart name.
+  `is_base` reads the vanilla `base` tag, which also marks landmarks with no service NPC.
 - `has_campfire(smart)` - Has a map-placed campfire (any distance) or a live online one. Static `xdata.campfire_smarts` set, online table as fallback
 - `has_hazard_anomaly(smart)` / `is_hazard_anomaly_near(pos, radius)` - Within 50m / radius of any online hazard anomaly field (bind_anomaly_field.fields_by_names, the zones that hurt)
 - `has_artefact_anomaly(smart)` / `is_artefact_anomaly_near(pos, radius)` - Within 50m / radius of any online artefact anomalous zone (db.anomaly_by_name, section anomal_zone, where artefacts spawn)
@@ -794,9 +796,12 @@ X-Ray engine sentinel values extracted from C++ source headers.
 
 ### xdata.script - Static Data
 
-Unscriptable NPC/squad tables used by `xcreature.is_unscriptable` and `xsquad.is_permanent_squad`.
+Static tables keyed by section or smart name, read at call time.
 
-- `unscriptable_npcs` - Lookup table of trader, mechanic, leader, medic, barmen, guide, and story character squad IDs that should not be moved or despawned by mods
+- `npc_roles` - NPC section to its roles (trader, medic, mechanic, guide, guard, bodyguard, leader, quest) and faction. The role buckets (`traders`, `medics` and the rest) derive from it at load.
+- `unscriptable_npcs` - The union of the `npc_roles` sections, NPCs mods never move or despawn. Read by `xcreature.is_unscriptable` and `xsquad.is_permanent_squad`
+- `campfire_smarts` - Smarts owning a map-placed campfire. Read by `xsmart.has_campfire`
+- `hub_smarts` - Hubs: smarts where a trader, medic or mechanic works, each by its service NPC's registration, its config job or its profile name. Read by `xsmart.is_hub`
 
 ### xactor.script - Actor Helpers
 

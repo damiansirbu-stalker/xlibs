@@ -1,4 +1,4 @@
---- xdata: Static data tables for xlibs (unscriptable NPCs, faction lists, campfire smarts)
+--- xdata: Static data tables for xlibs (unscriptable NPCs, faction lists, campfire smarts, hubs)
 
 -- Per-NPC role declarations: each section maps to the set of roles it fulfills (trader/medic/mechanic/guide/guard/bodyguard/leader/quest) plus a faction.
 npc_roles = {
@@ -403,4 +403,57 @@ campfire_smarts = {
     ["prom_3"] = true,
     ["prom_5"] = true,
     ["prom_9"] = true,
+}
+
+-- Hubs: smarts where a trader, medic or mechanic works, keyed by smart name; xsmart.is_hub reads this set.
+hub_smarts = {
+    -- Cordon
+    ["esc_smart_terrain_2_12"]  = true,
+    ["esc_smart_terrain_3_16"]  = true,
+    ["esc_smart_terrain_5_7"]   = true,
+    -- Great Swamps
+    ["mar_smart_terrain_base"]  = true,
+    -- Darkscape
+    ["ds2_domik_st"]            = true,
+    -- Garbage
+    ["gar_smart_terrain_3_5"]   = true,
+    ["gar_smart_terrain_6_3"]   = true,
+    -- Agroprom
+    ["agr_smart_terrain_1_6"]   = true,
+    -- Dark Valley
+    ["val_smart_terrain_7_3"]   = true,
+    ["val_smart_terrain_7_4"]   = true,
+    ["val_smart_terrain_7_5"]   = true,
+    -- Truck Cemetery
+    ["trc_sim_20"]              = true,
+    -- Rostok
+    ["bar_dolg_general"]        = true,
+    ["bar_visitors"]            = true,
+    -- Army Warehouses
+    ["mil_smart_terrain_7_7"]   = true,
+    ["mil_smart_terrain_7_10"]  = true,
+    -- Yantar
+    ["yan_smart_terrain_6_4"]   = true,
+    -- Dead City
+    ["cit_killers"]             = true,
+    -- Red Forest
+    ["red_smart_terrain_3_2"]   = true,
+    -- Zaton
+    ["zat_b40_smart_terrain"]   = true,
+    ["zat_stalker_base_smart"]  = true,
+    -- Jupiter
+    ["jup_a6"]                  = true,
+    ["jup_a12"]                 = true,
+    ["jup_b41"]                 = true,
+    ["jup_b208"]                = true,
+    -- Pripyat Outskirts
+    ["kbo_terrain"]             = true,
+    ["pri_a16"]                 = true,
+    ["pri_a16_mlr_copy"]        = true,
+    ["pri_a18_smart_terrain"]   = true,
+    -- Pripyat
+    ["pri_monolith"]            = true,
+    -- Town Yuzhniy (New Levels)
+    ["posug_16"]                = true,
+    ["posug_36"]                = true,
 }

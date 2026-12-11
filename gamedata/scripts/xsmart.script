@@ -470,6 +470,18 @@ function has_animated_jobs(smart)
     return false
 end
 
+--- Check if a smart terrain is a hub, a smart where a trader, medic or mechanic works, from xdata.hub_smarts.
+--- Not the vanilla base tag, which also marks landmarks.
+--- @scope global - static smart names, every level, online or offline
+--- @safety SAFE - nil-guarded
+--- @cost O(1) | 1 luabind heavy (smart:name() shared_str alloc) + 1 pure-Lua hash read
+--- @src xray/xrServer_Objects_script.cpp(25,161) name, anomaly/sim_board.script(97) smarts_by_names, anomaly/smart_terrain.script(373) register_npc
+--- @param smart smart_terrain Smart terrain to check
+--- @return boolean True if a service NPC works there
+function is_hub(smart)
+    return smart ~= nil and xdata.hub_smarts[smart:name()] == true
+end
+
 --- Check if a smart terrain has a campfire: xdata.campfire_smarts (static, cross-level) first, then the online bind_campfire table.
 --- The online fallback lets player-placed and non-base fires answer when near; absent from both = false.
 --- @scope global - xdata.campfire_smarts covers offline base-map campfires cross-level; online table is fallback
