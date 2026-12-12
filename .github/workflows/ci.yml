@@ -14,6 +14,8 @@ name: ci
 
 on:
   push:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -182,6 +184,11 @@ jobs:
             cp xlibs/pages/jitprofiler.html out/jitprofiler/index.html
           fi
 
+      - name: Download counts (moddb, Nexus)
+        if: always()
+        shell: bash
+        run: uv run --no-project --python 3.13 --with curl_cffi python pipeline/stalker-manager/ci/downloads.py --moddb xlibs-1001 --nexus 102 --pages https://damiansirbu-stalker.github.io/xlibs/ --out out
+
       # Publish-then-gate: the Pages artifact and the dashboard deploy run unconditionally, so a red run
       # still shows the report that names what failed. The Grade gate, last, reds the check.
       # Named per attempt: a re-run keeps the first attempt's artifact, and deploy-pages refuses a run
@@ -200,10 +207,10 @@ jobs:
 
   deploy-pages:
     needs: validate
-    # Publish on every push (red or green -- !cancelled outranks the failed validate), never on a
-    # dispatch: a release/snapshot run skips the compat prep, so its report is not the full push view.
-    # A private repo has no Pages site, so its deploy would 404 on every push.
-    if: ${{ !cancelled() && github.event_name == 'push' && !github.event.repository.private }}
+    # Publish on every push and every hourly schedule run (red or green -- !cancelled outranks the
+    # failed validate), never on a dispatch: a release/snapshot run skips the compat prep, so its report
+    # is not the full push view. A private repo has no Pages site, so its deploy would 404 on every push.
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && !github.event.repository.private }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
