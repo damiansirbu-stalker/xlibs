@@ -792,6 +792,12 @@ X-Ray lays every window out on a 1024x768 grid and stretches it to the screen, s
 A box gets its true shape on a wide screen from the layout's `_16` and `_21` copies, which X-Ray loads by screen shape (xray/xrGame/ui_base.cpp:298-330), never from Lua.
 A list box is never resized after it is built, because its scrollbar is placed once, at the width it had then (xray/xrGame/ui/UIScrollView.cpp:84-90).
 
+Any mod's window can draw the icons xlibs carries. `textures/ui/xlibs_icons.dds` holds Tabler Icons (MIT), each 30 px, white on clear.
+`configs/ui/textures_descr/xlibs_icons.xml` names each one `xlibs_icon_` and the Tabler name with `_` for `-`.
+X-Ray reads every file of that folder at start (xray/xrGame/MainMenu.cpp, `CMainMenu::ReadTextureInfo`).
+A layout draws an icon by its id in a 16-unit static and tints it with the texture color. The words that name it stay in the string table of the mod that draws it.
+stalker-dev `tools/tz-icons.py` writes both files from its table of the icons the mods use.
+
 ### xconst.script - Engine Sentinel Constants
 
 X-Ray engine sentinel values extracted from C++ source headers.

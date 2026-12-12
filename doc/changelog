@@ -9,6 +9,9 @@
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
 
+  Icons
+    - Added icons for any mod's windows: Tabler line icons, white so a window tints them, each named xlibs_icon_ and the icon's name.
+
   xsmart
     - Added is_hub. It says whether a trader, medic or mechanic works at a smart, where is_base also answers true for landmarks with no service NPC.
 
