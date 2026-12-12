@@ -6,6 +6,10 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
 
 ## Invariants
 
+- **Primitives only.** xlibs is a library of primitives. Code that two mods happen to share does not belong here for that reason alone.
+  A primitive is one engine or Anomaly mechanism, one data structure or one algorithm behind one call. It adds a guard, a meaning or a build probe to what it wraps (`doc/standards/stalker-code.md`, Engine use).
+  Its constants are engine-level facts that cut across mods, such as `xcombat.WEAPON_RANGES` and `xlevel.DANGER_TIER` (`doc/standards/stalker-code.md`, Structure).
+  It holds no mod's policy, vocabulary, trace text, floor or toggle. Those stay in the mod, also when a second mod wants the same.
 - **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), never continuously every frame.
   A per-frame engine callback (`npc_on_update`) is only a carrier that throttles before doing anything.
   We never place our code on a path the engine runs every frame (a visibility or fire functor).
@@ -222,6 +226,8 @@ Consumers call unconditionally, and the engine geometry switches on by itself wh
   Constants track the ai_fire_* cvars when the exe has them.
 - `on_action_switch(fn)` - Register fn on the npc_on_combat_action_switch veto. Registers only when the seam exists and returns whether it did. Enhancement-only, no floor imitation possible
 - `on_combat_body_state(fn)` - Register fn on the npc_on_combat_set_body_state ask, behind the same functor probe. Returns whether it registered
+- `on_take_cover_destination(fn)` - Register fn on the npc_on_take_cover_destination event, fired once per new cover point of X-Ray's take_cover action, behind the same functor probe.
+  Returns whether it registered
 
 ### xmonster.script - Monster Combat Surface
 

@@ -1480,6 +1480,17 @@ function xcombat.on_get_max_combat_dist(fn)
     return _register_forwarded(fn, "CAI_Stalker__GetMaxCombatDist", "npc_on_get_max_combat_dist")
 end
 
+--- Register fn on the take-cover destination event (npc_on_take_cover_destination): fn(npc, cover_pos, enemy), enemy nil when X-Ray has none selected.
+--- Fired once per new cover point of the take_cover action and again when the action restarts; a movement type set there holds until 1.5 m from the cover.
+--- @safety SAFE - registers only behind the functor probe, false on any absent path
+--- @cost O(1) | one-time registration; the handler pays once per cover point
+--- @src xray/stalker_combat_actions.cpp:512-533,557-606 (CStalkerActionTakeCover); xray gamedata callbacks_gameobject.script:578-580 (forwarder)
+--- @param fn function subscriber fn(npc, cover_pos, enemy)
+--- @return boolean true when registered, false when this exe has no take-cover event
+function xcombat.on_take_cover_destination(fn)
+    return _register_forwarded(fn, "CAI_Stalker__OnTakeCoverDestination", "npc_on_take_cover_destination")
+end
+
 --- Register fn on the NPC reload-start edge (npc_on_weapon_reload_start): fn(npc, wpn), fired on every reload path.
 --- Replaces per-NPC get_state polling with the exact edge; the actor never fires it (actor_on_weapon_reload covers him).
 --- @safety SAFE - registers only behind the functor probe, false on any absent path
