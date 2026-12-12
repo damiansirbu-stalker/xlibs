@@ -107,6 +107,8 @@ local name = xcreature.get_name(entity_id)
 - `get_money(obj)`, `give_money(obj, amount)`, `transfer_money(from, amount, to)` - Ruble reads and moves, u32-underflow guarded
 - `iterate_online()` - Iterator over online objects with a script binder (`db.storage`), yielding (id, obj) pairs. Every stalker and monster binder registers there, so it covers all online creatures at about a third of the size of `gameobjects_registry`, which also holds every inventory item
 - `iterate_online_monsters()` - The same walk filtered to mutants, uncapped
+- `iterate_online_stalkers()` - Iterator over `db.OnlineStalkers`, kept to the `script_stalker` class vanilla fills it with (`db.script:73`).
+  The modded exes from 2026-12-03 fill the list from a spawn callback that also admits the actor, and vanilla's `del_stalker` can leave a stale id; neither is yielded.
 - `iterate_online_traders()` - Iterator over the online trader-class NPCs, Sidorovich and the Forester, which `db.OnlineStalkers` never lists (`db.script:73`).
 - `start_trader_hook()` - Wraps `db.add_obj` and `db.del_obj` to keep that set current. A consumer calls it at `on_game_start`, before any object spawns.
 - `get_mutant_species(input)` - Base species string from any entity ("bloodsucker", "dog"). Handles modded exe clsid reuse via section prefix, with a player_id fast reject for stalkers.

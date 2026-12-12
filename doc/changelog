@@ -5,6 +5,10 @@
     - Fixed the New Levels maps missing from the static tables. npc_roles lists the Town Yuzhniy Freedom trader and medic and the bandit trader and bodyguard, and campfire_smarts the 36 campfire smarts of Promzona, Grimwood, Town Yuzhniy, Bunker A1 and Pole.
     - Added hub_smarts, the smarts where a trader, medic or mechanic works, each taken from the game data: a registered service NPC, a config job or the trader's profile.
 
+  xcreature
+    - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
+      The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
+
   xsmart
     - Added is_hub. It says whether a trader, medic or mechanic works at a smart, where is_base also answers true for landmarks with no service NPC.
 

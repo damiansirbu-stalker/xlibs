@@ -424,7 +424,7 @@ end
 
 --- Owner faction of the nearest live SELLER (trader/barman, medic, mechanic) within radius of pos, measured to the seller itself.
 --- Returns the owner community, distance and seller, never a friendliness verdict; nil when no seller is within radius (not a base here).
---- @scope online - walks db.OnlineStalkers plus the online trader-class objects, which that array never lists
+--- @scope online - walks the online stalkers (xcreature.iterate_online_stalkers) plus the online trader-class objects, which db.OnlineStalkers never lists
 --- @safety SAFE - nil-guarded on pos; is_service_npc filters class, life and role
 --- @cost O(n) online stalkers + 2 | per stalker: is_service_npc + 1 distance; about 24 us with 33 stalkers online
 --- @src anomaly/db.script(70-83, 142-165) OnlineStalkers; anomaly/bind_trader.script(65) traders register through db.add_obj
@@ -434,10 +434,8 @@ end
 function find_base_owner(pos, radius)
     if not pos then return nil end
     local best, best_dist = nil, radius or SMART_RADIUS_M
-    local online = db.OnlineStalkers or {}
-    for i = 1, #online do
-        local st = db.storage[online[i]]
-        best, best_dist = _select_nearer_seller(st and st.object, pos, best, best_dist)
+    for _, obj in xcreature.iterate_online_stalkers() do
+        best, best_dist = _select_nearer_seller(obj, pos, best, best_dist)
     end
     for _, obj in xcreature.iterate_online_traders() do
         best, best_dist = _select_nearer_seller(obj, pos, best, best_dist)

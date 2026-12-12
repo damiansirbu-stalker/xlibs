@@ -594,6 +594,30 @@ function iterate_online_traders()
     end
 end
 
+local SCRIPT_STALKER = clsid.script_stalker
+
+--- Iterator over online stalkers yielding (id, obj) pairs: db.OnlineStalkers kept to the script_stalker class vanilla fills it with.
+--- Modded exes from 2026-12-03 list the actor there too, and vanilla del_stalker can leave a stale id; neither is yielded.
+--- @safety SAFE - obj resolved through db.storage and nil-guarded before the class read
+--- @cost O(n) online stalkers, about 33 on a busy level | 1 luabind trivial each (clsid)
+--- @src anomaly/db.script(70-76,142-165) add_obj, add_stalker, del_stalker; modded-exes/aaaa_script_fixes_mp.script(1390-1398) the spawn-callback fill
+--- @return function Iterator yielding (id, stalker game_object) pairs
+function iterate_online_stalkers()
+    local list = db.OnlineStalkers or {}
+    local index = 0
+    return function()
+        local id, obj
+        repeat
+            index = index + 1
+            id = list[index]
+            local st = id and db.storage[id]
+            obj = st and st.object
+        until not id or (obj and obj:clsid() == SCRIPT_STALKER)
+        if not id then return nil end
+        return id, obj
+    end
+end
+
 --- True if the entity is the player's companion now: vanilla's per-NPC companion flag, read from the alife info registry so it holds online and offline.
 --- xr_motivator rebuilds the flag on every spawn from the "companion" se var, and the online object reads the same registry by id.
 --- @safety SAFE - nil-guarded; false outside a running alife (main menu)
