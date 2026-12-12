@@ -10,7 +10,6 @@ end
 --- Install the aliases on every new game and save load, before any consumer's runtime call reaches them.
 --- Each alias's consumer, call sites and removal: doc/architecture.md, xcompat.script.
 function on_game_start()
-    xsmart.has_anomaly = xsmart.has_artefact_anomaly
     xlevel.get_actor_level_id = xlevel.get_actor_level
     xlevel.get_smart_display_name = xlevel.get_smart_name
     xtime.game_sec = xtime.get_game_sec

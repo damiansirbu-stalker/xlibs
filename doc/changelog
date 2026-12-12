@@ -12,6 +12,9 @@
   xsmart
     - Added is_hub. It says whether a trader, medic or mechanic works at a smart, where is_base also answers true for landmarks with no service NPC.
 
+  xcompat
+    - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
+
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
 
