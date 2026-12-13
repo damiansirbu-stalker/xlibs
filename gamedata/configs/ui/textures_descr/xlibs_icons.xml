@@ -15,27 +15,29 @@
 		<texture id="xlibs_icon_orbit" x="353" y="1" width="30" height="30"/>
 		<texture id="xlibs_icon_arrows_move" x="385" y="1" width="30" height="30"/>
 		<texture id="xlibs_icon_route" x="417" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_chevrons_left" x="449" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_chevrons_right" x="481" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_video" x="513" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_skull" x="545" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_minus" x="577" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_plus" x="609" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_map_pin_plus" x="641" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_repeat" x="673" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_focus" x="705" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_trash" x="737" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_aperture" x="769" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_palette" x="801" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_hand_move" x="833" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_layout_navbar" x="865" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_crosshair" x="897" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_x" x="929" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_man" x="961" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_walk" x="993" y="1" width="30" height="30"/>
-		<texture id="xlibs_icon_circle_dashed" x="1" y="33" width="30" height="30"/>
-		<texture id="xlibs_icon_ruler_measure" x="33" y="33" width="30" height="30"/>
-		<texture id="xlibs_icon_thumb_up" x="65" y="33" width="30" height="30"/>
-		<texture id="xlibs_icon_thumb_down" x="97" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_chevron_left" x="449" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_chevron_right" x="481" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_chevrons_left" x="513" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_chevrons_right" x="545" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_video" x="577" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_skull" x="609" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_minus" x="641" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_plus" x="673" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_map_pin_plus" x="705" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_repeat" x="737" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_focus" x="769" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_trash" x="801" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_aperture" x="833" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_palette" x="865" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_hand_move" x="897" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_layout_navbar" x="929" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_crosshair" x="961" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_x" x="993" y="1" width="30" height="30"/>
+		<texture id="xlibs_icon_man" x="1" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_walk" x="33" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_circle_dashed" x="65" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_ruler_measure" x="97" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_thumb_up" x="129" y="33" width="30" height="30"/>
+		<texture id="xlibs_icon_thumb_down" x="161" y="33" width="30" height="30"/>
 	</file>
 </w>
