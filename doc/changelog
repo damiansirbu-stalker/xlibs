@@ -43,6 +43,9 @@
       Every search now starts clean and leaves nothing behind for X-Ray's own next search, and every pick is checked against the radius.
     - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
     - Added on_take_cover_destination. It registers a handler on each new cover point X-Ray picks for a stalker's move to cover, and returns false on an exe without that event.
+    - Fixed set_combat never strapping the weapon or setting panic for a state that asks them, such as sprint. A stalker held by a takeover ran at the danger pace with his weapon out.
+      It now straps a weapon that has a strap bone, then sets the state's mental state once the weapon is on his back. A panic run plays no strap animation, so the strap comes first.
+      A weapon with no strap bone, such as a pistol, stays in his hand. X-Ray's hide of it can hang for ten seconds or more, and he cannot fire until it ends.
 
   xfs
     - Added register_mount. A folder under a mount gets its own mount, and update_index rescans that folder alone, in well under a millisecond instead of half a second for the whole sounds folder. It returns false on an exe older than the FS_Path fix.

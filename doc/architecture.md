@@ -182,7 +182,9 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
 - `get_cover_state(npc)` - The combat planner's stored cover bookkeeping as one guarded read: (in_cover, looked_out, position_held).
   These are engine beliefs (cover state the planner tracked), nil when there is no planner to ask.
 - `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
-- `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict
+- `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict.
+  A listed takeover locks the state manager, so it also applies the state's strap and mental lines itself: the strap of a weapon with a strap bone first, in danger, then the state's mental state.
+  A weapon with no strap bone stays in his hands, since X-Ray's hide of it can hang in the hiding state for ten seconds or more with fire refused.
 - `is_facing(obj, pos, cone)`, `is_in_sight(viewer, target, cone)`, `is_enemy_watching(enemy, target, cone)` - the facing cone, then the eye-to-center line with both bodies skipped and the cone widened by the body's size, then a weapon in hand
 - `has_obstacle_between(a, b)`, `has_shot_obstacle(a, b)`, `has_friendly_lane(npc, a, b, thresh)` - Chest-height object-aware rays.
   Movement lane, shot line capped short of the target body, and the squad firing-lane check.

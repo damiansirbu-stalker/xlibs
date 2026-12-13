@@ -103,6 +103,7 @@ local DEG_TO_RAD           = math.pi / 180
 
 -- CWeapon::eReload = 7 (Weapon.h:183-185); NOT 5 - the vanilla actor_effects.script "== 5" compare is eFire.
 local WPN_STATE_RELOAD = 7
+local WEAPON_STRAPPED = "strapped"
 
 -- Indoor raycast geometry: rqtStatic only, so a crate or passing stalker never reads as a wall; cast from chest height.
 local INDOOR_PROBE_Y     = BODY_Y.CHEST
@@ -228,6 +229,50 @@ local function _resolve_fire(npc, requested, enemy)
     if enemy and xcombat.can_see(npc, enemy) then return requested, "seen" end
     if enemy and xcombat.fire_make_sense(npc, enemy) then return requested, "memory" end
     return xcombat.READY, "hold"
+end
+
+local _strap_bone_by_section = {}
+
+-- Whether the weapon has a strap bone, the state manager's own test, read once per section.
+-- @cost O(1) | 1 luabind trivial (section); 1 ini read on the first call per section
+-- @src anomaly/state_mgr_weapon.script:274-276 (strappable_weapon)
+local function _has_strap_bone(wpn)
+    local section = wpn:section()
+    local known = _strap_bone_by_section[section]
+    if known == nil then
+        known = ini_sys:r_string_ex(section, "strap_bone0") ~= nil
+        _strap_bone_by_section[section] = known
+    end
+    return known
+end
+
+-- Order the weapon onto his back with the state manager's own strap call; true while the strap is under way.
+-- A weapon with no strap bone stays in his hands, idle: X-Ray's hide of it can hang in its hiding state for seconds, and he cannot fire until it ends.
+-- @cost O(1) | 2-5 luabind (active_item, best_weapon on empty hands, section, weapon_strapped, is_weapon_going_to_be_strapped; set_item on a new order)
+-- @src anomaly/state_mgr_weapon.script:198-211 (strap), xray/object_actions.cpp:106-112,378-392 (hide, strap end), xray/WeaponMagazined.cpp:242 (fire refused)
+local function _update_weapon_strap(npc)
+    local held = npc:active_item()
+    local in_hands = held ~= nil and IsWeapon(held)
+    local wpn = in_hands and held or npc:best_weapon()
+    if not (wpn and IsWeapon(wpn)) then return false end
+    if not _has_strap_bone(wpn) then
+        if in_hands then npc:set_item(object.idle, wpn) end
+        return false
+    end
+    if npc:weapon_strapped() then return false end
+    if not npc:is_weapon_going_to_be_strapped(wpn) then npc:set_item(object.strap, wpn) end
+    return true
+end
+
+-- Apply the two lines of a state a locked state manager leaves alone: the strap of a weapon with a strap bone, then the mental state, in danger while it runs.
+-- @cost O(1) | 1 luabind trivial (target_mental_state); 2-5 more on a strapped state; set_mental_state on a change
+-- @src anomaly/state_mgr.script:93-110,273-279 (the lock), xray/stalker_animation_torso.cpp:160-161,202-209 (a panic run plays no strap)
+local function _apply_state_lines(npc, state)
+    local def = state_lib.states[state]
+    if not def then return end
+    local strapping = def.weapon == WEAPON_STRAPPED and _update_weapon_strap(npc)
+    local mental = strapping and anim.danger or def.mental
+    if mental and npc:target_mental_state() ~= mental then npc:set_mental_state(mental) end
 end
 
 -- Project member onto the npc->enemy firing axis; true if it sits ahead and within the lateral band.
@@ -892,7 +937,7 @@ end
 --- Drive the NPC's combat state - the one command for weapon mode, posture, movement, and fire discipline.
 --- opts.fire is the caller's INTENT, resolved through _resolve_fire before any state applies; returns false untouched on an unsupported combo.
 --- @safety SAFE - returns false on an unsupported combo; the engine calls are SAFE_WRAPped
---- @cost O(1) | 1 state_mgr dispatch + 2 luabind trivial (set_body_state, set_movement_type); + the _resolve_fire reads on a FIRE/SNIPE intent
+--- @cost O(1) | 1 state_mgr dispatch + 3 luabind trivial (body, movement, mental); + _resolve_fire on FIRE/SNIPE; + 2-5 on a strapped state
 --- @src anomaly/state_lib.script (bundles), anomaly/state_mgr.script:503 (set_state), :319-321 (sniper_fire states = single shots, randomized 500-1500ms aim)
 --- @src xray/script_game_object_script2.cpp:282-283 (body/movement)
 --- @src xray/stalker_combat_actions.cpp:483-496 (seen -> fire, the anti-wall order), :906-914 (blind fire_make_sense)
@@ -916,6 +961,7 @@ function xcombat.set_combat(npc, opts)
         local mvt = MOVE_KEY[opts.movement]
         if mvt then npc:set_movement_type(move[mvt]) end
     end
+    _apply_state_lines(npc, state)
     if fire == xcombat.STOW then
         npc:set_sight(look.path_dir, nil, 0)
     end
