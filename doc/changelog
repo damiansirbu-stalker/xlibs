@@ -13,7 +13,10 @@
     - Added icons for any mod's windows: Tabler line icons, white so a window tints them, each named xlibs_icon_ and the icon's name.
 
   xsmart
-    - Added is_hub. It says whether a trader, medic or mechanic works at a smart, where is_base also answers true for landmarks with no service NPC.
+    - Added is_hub. It says whether a trader, medic or mechanic works at a smart.
+    - Added is_outpost. It says whether people live at a smart that is not a hub: Anomaly tags it a base, or it has an emission shelter and is not a mutant den.
+    - Changed is_base to mean a hub or an outpost. It still answers true for every smart Anomaly tags a base and now also for the hubs and sheltered camps the tag misses, so a mod that keeps its spawns or reactions away from bases covers more places.
+    - Added find_current_smart. It finds the smart a squad or the player stands in now, and nil in the open, where a squad's smart_id names the smart it is headed for.
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.

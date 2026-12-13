@@ -453,10 +453,11 @@ local hostile = xsmart.has_enemy_squad(smart.id, "stalker")
 ```
 
 Smart property predicates (read from smart.props / engine fields):
-- `is_base(smart)`, `is_lair(smart)`, `is_resource(smart)`, `is_territory(smart)`
+- `is_lair(smart)`, `is_resource(smart)`, `is_territory(smart)` - Anomaly's routing tags, read as they are
 - `has_surge_shelter(smart)` - Smart has surge shelter (emission-safe indoor)
 - `is_hub(smart)` - A hub: a smart where a trader, medic or mechanic works, by the game data. Static `xdata.hub_smarts` set, keyed by smart name.
-  `is_base` reads the vanilla `base` tag, which also marks landmarks with no service NPC.
+- `is_outpost(smart)` - An outpost: not a hub, and Anomaly's base tag or a surge shelter that is not a lair. Where people live outside hubs; a lair is a mutant den.
+- `is_base(smart)` - A base: a hub or an outpost. Anomaly's raw base tag is only an input of `is_outpost`.
 - `has_campfire(smart)` - Has a map-placed campfire (any distance) or a live online one. Static `xdata.campfire_smarts` set, online table as fallback
 - `has_hazard_anomaly(smart)` / `is_hazard_anomaly_near(pos, radius)` - Within 50m / radius of any online hazard anomaly field (bind_anomaly_field.fields_by_names, the zones that hurt)
 - `has_artefact_anomaly(smart)` / `is_artefact_anomaly_near(pos, radius)` - Within 50m / radius of any online artefact anomalous zone (db.anomaly_by_name, section anomal_zone, where artefacts spawn)
@@ -465,11 +466,12 @@ Smart property predicates (read from smart.props / engine fields):
 - `is_near_campfire(smart, position, radius)` - Position within radius of one of the smart's campfires
 
 Smart finders:
-- `get_actor_smart()` - Nearest smart to actor (engine-maintained, O(1))
+- `get_actor_smart()` - Nearest smart to actor (engine-maintained, O(1)), at any distance
+- `find_current_smart(id)` - The smart a squad, member or the actor stands in now: a squad's assigned smart once arrived, the actor's nearest online smart within its arrive_dist, else nil
 - `find_smart(pos, opts)` - Generic nearest smart search (level_id, factions, min/max distance, exclude_id, filter, source). `factions` takes string or set
 - `find_first_smart(opts)` - Distance-free variant. First matching smart in pool iteration order
 - `find_smarts_spawning(level_id, faction)` - Array of smarts on level whose recipes produce given faction
-- `find_friendly_base(community, pos, opts)` - Nearest base-class smart friendly to the community (min_distance filter)
+- `find_friendly_base(community, pos, opts)` - Nearest base (hub or outpost) with no enemy of the community stationed (min_distance filter)
 - `get_named_smarts()` - Name-keyed smart lookup table (SIMBOARD.smarts_by_names read)
 - `smart_iter()` - Stateful iterator over all SIMBOARD smart terrains
 

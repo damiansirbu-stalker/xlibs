@@ -40,6 +40,12 @@ local function _is_prop_truthy(smart, key)
     return v ~= nil and v > 0
 end
 
+-- Anomaly's base tag, or a surge shelter that is not a lair: the place half of outpost and base, the hub test left to the caller.
+local function _is_camp_prop(smart)
+    if _is_prop_truthy(smart, "base") then return true end
+    return _is_prop_truthy(smart, "surge") and not _is_prop_truthy(smart, "lair")
+end
+
 -- Walk a job table; type_id nil matches any (non-empty), >0 matches specific job_type_id.
 local function _has_jobs_in(jobs, type_id)
     if not jobs or #jobs == 0 then return false end
@@ -204,13 +210,6 @@ local function _get_role_inventory(smart)
     end
     return found
 end
-
---- @scope global - smart.props from simulation_objects_props.ltx loaded at on_register; same value on all levels regardless of online state
---- @cost O(1) | 0 luabind
---- @src anomaly/configs/misc/simulation_objects_props.ltx, read as smart.props in anomaly/smart_terrain.script(1526-1583)
---- @param smart smart_terrain
---- @return boolean True if base (surge shelter, faction HQ)
-function is_base(smart) return _is_prop_truthy(smart, "base") end
 
 --- @scope global - smart.props from simulation_objects_props.ltx
 --- @cost O(1) | 0 luabind
@@ -469,7 +468,7 @@ function has_animated_jobs(smart)
 end
 
 --- Check if a smart terrain is a hub, a smart where a trader, medic or mechanic works, from xdata.hub_smarts.
---- Not the vanilla base tag, which also marks landmarks.
+--- Every hub is a base (is_base); an outpost is a base that is not a hub (is_outpost).
 --- @scope global - static smart names, every level, online or offline
 --- @safety SAFE - nil-guarded
 --- @cost O(1) | 1 luabind heavy (smart:name() shared_str alloc) + 1 pure-Lua hash read
@@ -478,6 +477,30 @@ end
 --- @return boolean True if a service NPC works there
 function is_hub(smart)
     return smart ~= nil and xdata.hub_smarts[smart:name()] == true
+end
+
+--- Check if a smart terrain is an outpost: not a hub, and Anomaly's base tag or a surge shelter that is not a lair.
+--- A place people live outside hubs: checkpoints, camps, sheltered shacks; a lair with a shelter is a den, not an outpost.
+--- @scope global - static smart name and smart.props, every level, online or offline
+--- @safety SAFE - nil-guarded
+--- @cost O(1) | 1 luabind heavy (is_hub: smart:name()) + 3 pure-Lua props reads
+--- @src anomaly/smart_terrain.script(1531-1586) tag routing, anomaly/sim_board.script(70-72) lairs are mutant homes
+--- @param smart smart_terrain Smart terrain to check
+--- @return boolean True if an outpost
+function is_outpost(smart)
+    return smart ~= nil and not is_hub(smart) and _is_camp_prop(smart)
+end
+
+--- Check if a smart terrain is a base: a hub or an outpost.
+--- Not Anomaly's raw base tag, which is_outpost reads as one of its inputs.
+--- @scope global - static smart name and smart.props, every level, online or offline
+--- @safety SAFE - nil-guarded
+--- @cost O(1) | 1 luabind heavy (is_hub: smart:name()) + up to 3 pure-Lua props reads
+--- @src anomaly/smart_terrain.script(1531-1586) tag routing
+--- @param smart smart_terrain Smart terrain to check
+--- @return boolean True if a hub or an outpost
+function is_base(smart)
+    return smart ~= nil and (is_hub(smart) or _is_camp_prop(smart))
 end
 
 --- Check if a smart terrain has a campfire: xdata.campfire_smarts (static, cross-level) first, then the online bind_campfire table.
@@ -1049,6 +1072,32 @@ function is_arrived(squad, smart)
     if not squad or not smart then return false end
     if not smart.am_i_reached then return false end
     return smart:am_i_reached(squad)
+end
+
+--- Find the smart terrain an entity stands in now, not the one it is headed for, and nil in the open.
+--- A squad counts once it has arrived (an always_arrived squad anywhere), the actor inside the nearest online smart whose arrive_dist holds him.
+--- @scope global - squads on every level, online or offline; the actor through the online smarts' dist_to_actor
+--- @safety SAFE - nil in, nil out; a non-squad, non-member id returns nil
+--- @cost O(1) squad | alife_object + get_squad_smart + am_i_reached; actor O(n smarts) pure-Lua field reads
+--- @src anomaly/sim_board.script(236-262) smart_id set at assignment, anomaly/smart_terrain.script(1250,1440-1455)
+--- @param id number Squad id, squad member id, or AC_ID
+--- @return smart_terrain|nil The smart the entity stands in, or nil in the open
+function find_current_smart(id)
+    if id == nil then return nil end
+    if id == AC_ID then
+        local best, best_d
+        for _, rec in pairs(SIMBOARD.smarts) do
+            local smart = rec.smrt
+            local dist = smart and smart.dist_to_actor
+            if dist and smart.arrive_dist and dist <= smart.arrive_dist and (not best_d or dist < best_d) then best, best_d = smart, dist end
+        end
+        return best
+    end
+    local se = alife_object(id)
+    local squad = xsquad.is_squad(se) and se or xsquad.get_member_squad(id)
+    local smart = squad and xsquad.get_squad_smart(squad)
+    if smart and is_arrived(squad, smart) then return smart end
+    return nil
 end
 
 --- Get the spatial proximity between a squad and a smart terrain - the diagnostic form of am_i_reached (distance, threshold, gvid match).
