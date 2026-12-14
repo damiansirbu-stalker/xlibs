@@ -123,17 +123,17 @@ function read_file(path)
     return data
 end
 
---- Read the first bytes of a file on disk in binary mode, or nil if unreadable. read_file is text mode, which stops a Windows read at a 0x1A byte.
+--- Read the first bytes or the whole of a file on disk in binary mode, or nil if unreadable; read_file is text mode, which stops at a 0x1A byte.
 --- @safety SAFE - nil on a missing or unreadable file, never raises.
 --- @novalidate(security.fs_access, reason:"xfs is the single sanctioned filesystem home; consumers route here instead of raw io")
---- @cost 1 libc open + O(count)
+--- @cost 1 libc open + O(count), O(file size) with no count
 --- @param path string The file path
---- @param count number How many bytes, at most
+--- @param count number|nil How many bytes, at most; nil reads the whole file
 --- @return string|nil The bytes, shorter than count for a shorter file, or nil
 function read_bytes(path, count)
     local file = io.open(path, "rb")
     if not file then return nil end
-    local data = file:read(count)
+    local data = file:read(count or "*a")
     file:close()
     return data
 end

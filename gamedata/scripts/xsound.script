@@ -605,12 +605,14 @@ end
 --- The sound dist vanilla's Lua channel loop rolls: the band's middle as the low end above ground, its min underground, halved.
 --- A min over the max clamps to the max, so a bad config never raises math.random's empty interval.
 --- @src anomaly/sound_ambient.script:127-129
---- @safety SAFE  @cost O(1) | 1 luabind (GetEvent)
+--- @safety SAFE  @cost O(1) | 1 luabind (GetEvent), 0 with is_underground given
 --- @param min_dist number The channel's min_distance
 --- @param max_dist number The channel's max_distance
+--- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's
 --- @return number The flat distance from the actor, metres
-function compute_sound_dist(min_dist, max_dist)
-    local low_end = GetEvent("underground") and min_dist or ((max_dist + min_dist) / 2)
+function compute_sound_dist(min_dist, max_dist, is_underground)
+    if is_underground == nil then is_underground = GetEvent("underground") end
+    local low_end = is_underground and min_dist or ((max_dist + min_dist) / 2)
     if low_end > max_dist then low_end = max_dist end
     return math_random(low_end, max_dist) / 2
 end
@@ -637,9 +639,11 @@ end
 --- @safety SAFE  @cost O(1) | 2 luabind (GetEvent)
 --- @param channel table A channel record from get_channel_index, or any table with indoor
 --- @param ambient_volume number The sound/environment/ambient_volume option
+--- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's; the actor's cover counts on a surface level
 --- @return number The play volume, 0 where vanilla silences the channel
-function compute_channel_volume(channel, ambient_volume)
-    local is_inside = GetEvent("underground") or GetEvent("current_safe_cover")
+function compute_channel_volume(channel, ambient_volume, is_underground)
+    if is_underground == nil then is_underground = GetEvent("underground") end
+    local is_inside = is_underground or GetEvent("current_safe_cover")
     local volume
     if is_inside then volume = channel.indoor and 1 or 0.3
     else volume = channel.indoor and 0 or 1 end

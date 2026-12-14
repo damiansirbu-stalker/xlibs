@@ -558,8 +558,9 @@ Sound wrap:
 The override is written only once the play has a voice, since `set_range` does nothing without one and builds before release 2026.11.21 crash on the distance setters then.
 
 Vanilla's Lua channel loop (`sound_ambient.script:119-165`) keeps its math inside `update_ambient` with no callable form, so xsound holds the one cited copy that DiegeticDread, DiegeticAmbience and TestZone call.
-`compute_sound_dist(min_dist, max_dist)` rolls `math.random(low_end, max_dist) / 2`, low_end the band's middle above ground and its min underground, clamped to the max.
-`compute_sound_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume)` is the indoor table times the slider the caller passes.
+`compute_sound_dist(min_dist, max_dist, is_underground)` rolls `math.random(low_end, max_dist) / 2`, low_end the band's middle above ground and its min underground, clamped to the max.
+`compute_sound_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume, is_underground)` is the indoor table times the slider the caller passes.
+Both read the current level's underground flag unless the caller passes the flag of the level that plays the channel, as a tool does for a channel of another level.
 `get_channel_index()` walks `environment\sound_channels.ltx` once per Lua state, the root the engine opens, so the includes merge and a DLTX overlay applies (`dltx.md`, the root-file rule).
 It holds `channels[name]` (`sounds` as listed, `ambient\no_sound` kept as vanilla picks it, `min_dist`, `max_dist`, height, indoor, periods, with defaults for a missing key) and `owners[key]`, the channels that list each file.
 `read_active_channels(level, state)` is the channel list vanilla's loop rotates, repeats and undefined names dropped. A per-hour cache stays with the caller.
@@ -752,7 +753,7 @@ The single sanctioned filesystem home. Consumers call xfs for file io, so the fs
 - `read_folders(mount, dir)` / `read_files(mount, dir, ext)` - Clean name lists over the engine VFS, root-only
 - `read_files_deep(mount, dir, ext)` - The recursive file list, subpath-qualified names
 - `read_file(path)` - Whole file as a string, nil when unreadable (libc io on a real path)
-- `read_bytes(path, count)` - The first bytes of a file in binary mode. `read_file` is text mode, and a Windows text read stops at a 0x1A byte
+- `read_bytes(path, count)` - The first bytes of a file in binary mode, or the whole file with no count. `read_file` is text mode, and a Windows text read stops at a 0x1A byte
 - `write_file(path, text, append)` - Write or append, false on an open failure or a failed write
 - `remove_file(path)` - Delete through the engine FS, or through kernel32 when the index does not know the file (os.remove is absent in the game's Lua sandbox), true when the file is gone
 - `resolve_path(mount, rel)` - Mount-relative path to the full VFS path (wraps getFS():update_path)

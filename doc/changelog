@@ -36,6 +36,7 @@
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
     - Fixed a crash when a mod removed the gun a stalker had chosen as his best weapon while it was still in his bag.
+    - Added an optional underground flag to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
       get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.
       The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
       Of the modded exes only 2026.11.09-pre-mt carries X-Ray's fix, and every other one, 2026.11.27 included, can crash.
@@ -59,6 +60,7 @@
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
     Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.
+    - Changed read_bytes to read the whole file when given no count, so a tool can compare two files byte for byte.
     The new xcui module builds X-Ray game windows from a layout. xfs now works with real folders and files on disk.
     xlog's flush and xcreature's trader list now wait for a mod to start them. xsound reads the loudness of the mix where the exe carries the meter, and xlevel casts rays.
 
