@@ -7,6 +7,8 @@ local _registered = false
 local _last_tick = 0
 local TICK_MS = 100
 local _meta = {}
+-- The producers mods register for the sounds they play themselves, so a tool replays a file the way its mod plays it.
+local _producers = {}
 -- Set around an unfiltered play_at, so the seams it fires skip every listener.
 local _is_unfiltered = false
 local LOUDNESS_ROLLOFF = 0.75
@@ -499,6 +501,34 @@ end
 function get_meta(path)
     local key = format_key(path)
     return key and _meta[key]
+end
+
+--- Register a mod's producer, or replace the one registered under the same name.
+--- `find(key)` returns { label, settings (lines of text), play = function(path, volume) -> handle } for a key the mod plays, else nil.
+--- @safety SAFE - ignores a non-function find
+--- @cost O(n_producers) | 0 luabind
+--- @param name string The mod's name, shown by the tool
+--- @param find function key -> producer table or nil
+function register_producer(name, find)
+    if type(find) ~= "function" then return end
+    for i = 1, #_producers do
+        if _producers[i].name == name then _producers[i].find = find; return end
+    end
+    _producers[#_producers + 1] = { name = name, find = find }
+end
+
+--- The first registered producer that plays a key, with its `name` set, or nil.
+--- @safety SAFE  @cost O(n_producers) | 0 luabind
+--- @param path string A sound path in any form
+--- @return table|nil { name, label, settings, play } or nil
+function find_producer(path)
+    local key = format_key(path)
+    if not key then return nil end
+    for i = 1, #_producers do
+        local found = _producers[i].find(key)
+        if found then found.name = _producers[i].name; return found end
+    end
+    return nil
 end
 
 --- The delivered loudness in dB of one play, the xray gain chain at effects slider 1.0 (doc/architecture.md, Sound metadata).
