@@ -48,7 +48,6 @@
     - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns none when no heading he can walk reaches it.
     - Changed the names of the 2 directional cover finders to say what each returns. get_best_cover is find_good_cover, a cover that hides him well.
       get_quick_cover is find_any_cover, the best cover there is if it hides him at least partly.
-      xcompat keeps the old names for AlifeTactics 1.3.0.
     - Added give_ground to find_any_cover. A stalker reloading can ask for a cover no nearer to his enemy than he stands.
     - Changed the weapon minimums in WEAPON_RANGES: sniper 15, rifle 8, SMG 5, pistol 4, shotgun 3. No firearm stays under 3 m, the floor of the X-Ray cover search.
     - Fixed find_good_cover and find_any_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.

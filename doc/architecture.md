@@ -873,9 +873,6 @@ The one home for aliases that keep a released mod running across an xlibs API ch
 
 - `xlevel.get_actor_level_id`, `xlevel.get_smart_display_name`, `xtime.game_sec` - aliases of `get_actor_level`, `get_smart_name`, `get_game_sec` (identical bodies) for COMPASS, which calls them in `compass_station.script` behind existence checks. Drop once COMPASS moves to the new names.
 - `xcombat.find_flee_lane`, `xcombat.find_cover`, `xcombat.COVER` - for Nemesis Spawn System (`nemesis_core.script`, `nemesis_chase.script`). `find_flee_lane` aliases `find_free_lane`, and `find_cover` routes NEAREST to `find_any_cover` and BEST to `find_good_cover`, owned by the NPC. Drop once Nemesis moves.
-- `xcombat.get_best_cover`, `xcombat.get_quick_cover` - aliases of `find_good_cover`, `find_any_cover` for AlifeTactics 1.3.0.
-  Drop once the AlifeTactics release after 1.3.0 ships.
-
 ---
 
 ## Patterns

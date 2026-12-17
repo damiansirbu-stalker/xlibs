@@ -16,6 +16,4 @@ function on_game_start()
     xcombat.find_flee_lane = xcombat.find_free_lane
     xcombat.COVER = { NEAREST = "nearest", BEST = "best" }
     xcombat.find_cover = _find_cover
-    xcombat.get_best_cover = xcombat.find_good_cover
-    xcombat.get_quick_cover = xcombat.find_any_cover
 end
