@@ -46,7 +46,12 @@
     - Added compute_range_state. It says whether an enemy is too close, outranges you, or is outranged by you, from both weapons and the distance.
     - Added stop_sudden_attack. It ends X-Ray's sudden attack, the straight walk at an enemy who does not see the stalker, and he goes back to his normal combat actions.
     - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns none when no heading he can walk reaches it.
-    - Fixed get_best_cover and get_quick_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.
+    - Changed the names of the 2 directional cover finders to say what each returns. get_best_cover is find_good_cover, a cover that hides him well.
+      get_quick_cover is find_any_cover, the best cover there is if it hides him at least partly.
+      xcompat keeps the old names for AlifeTactics 1.3.0.
+    - Added give_ground to find_any_cover. A stalker reloading can ask for a cover no nearer to his enemy than he stands.
+    - Changed the weapon minimums in WEAPON_RANGES: sniper 15, rifle 8, SMG 5, pistol 4, shotgun 3. No firearm stays under 3 m, the floor of the X-Ray cover search.
+    - Fixed find_good_cover and find_any_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.
       Every search now starts clean and leaves nothing behind for X-Ray's own next search, and every pick is checked against the radius.
     - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
     - Added on_take_cover_destination. It registers a handler on each new cover point X-Ray picks for a stalker's move to cover, and returns false on an exe without that event.
@@ -57,6 +62,7 @@
   xfs
     - Added register_mount. A folder under a mount gets its own mount, and update_index rescans that folder alone, in well under a millisecond instead of half a second for the whole sounds folder. It returns false on an exe older than the FS_Path fix.
 
+    - Changed set_combat to face the enemy it is given with the weapon up and no fire order too. A stalker running with his weapon up kept whatever he had looked at last, often nothing.
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
     Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.

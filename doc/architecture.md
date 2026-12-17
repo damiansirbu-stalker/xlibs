@@ -20,10 +20,13 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
 - **Passive library, no self-registration.** xlibs is a library, not a framework. The caller owns control flow.
   This is inversion of control: a library is called by your code, a framework calls yours.
   No module registers an engine callback, starts a re-arming timer, or hooks a game function on its own initiative or inside its own `on_game_start`.
-  A module holds state (an id set, a cache) and exposes handler functions.
+  A module holds state (an id set, a memo of static data) and exposes handler functions.
   The calling mod does the registration in its own `on_game_start` (its composition root), the way `ap_core_callbacks` registers xlibs handlers.
   The only engine-driven form allowed is a bounded, self-terminating job the caller explicitly starts and that then stops (xslice.start's per-frame drain, xpp.release's one-shot cleanup).
   A persistent or hidden self-subscription is forbidden: a per-frame handler behind a getter, or a lifecycle callback or periodic timer registered in on_game_start.
+- **Cache only what never changes.** A module memoizes a function only when it is pure for the session: static config or baked level data, fixed at load until the Lua state reloads, and its LuaDoc says so.
+  A cache over game state that changes (a weapon in hand, a position, a health value) is forbidden, since it reads stale with no sign.
+  Patterns: Memoization, sound only for a pure function (Michie, 1968). Flyweight, shared immutable intrinsic state (Gamma, Helm, Johnson, Vlissides, Design Patterns, 1994).
 - **Performance first.** Performance is the top priority and outranks features.
   A wrapper adds no overhead beyond the bridge call it wraps. One that cannot stay within budget moves its cost into the engine where the engine can carry it, otherwise we rework it.
   See `doc/standards/stalker-code.md`, Performance.
@@ -183,6 +186,7 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
   These are engine beliefs (cover state the planner tracked), nil when there is no planner to ask.
 - `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
 - `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict.
+  Every weapon-up intent sets the sight on `opts.enemy`, so a run with the weapon up keeps his front to the enemy, and STOW faces the path.
   A listed takeover locks the state manager, so it also applies the state's strap and mental lines itself: the strap of a weapon with a strap bone first, in danger, then the state's mental state.
   A weapon with no strap bone stays in his hands, since X-Ray's hide of it can hang in the hiding state for ten seconds or more with fire refused.
 - `is_facing(obj, pos, cone)`, `is_in_sight(viewer, target, cone)`, `is_enemy_watching(enemy, target, cone)` - the facing cone, then the eye-to-center line with both bodies skipped and the cone widened by the body's size, then a weapon in hand
@@ -192,8 +196,9 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
   Static geometry only, blind to bodies (contrast the object-aware rays). See `doc/library/modding/cover-and-los-queries.md`
 - `is_concealed(lvid, dir, floor)`, `COVER_FLOOR` (`STRICT` 0.3, `LENIENT` 0.5) - True when the baked cover at the vertex hides toward `dir`: `min(stand,crouch)` openness under the floor.
   The same test the directional cover finders score a node by. A caller standing on a node they returned reads it concealed at the same floor.
-- `get_best_cover(npc, threat_pos, opts)`, `get_quick_cover(npc, threat_pos, opts)`, `get_safe_cover(npc, opts)`, `find_free_lane(npc, dir, m, arc, spread)`, `find_back_lane(npc, threat_pos, opts)` - cover and lane finders.
-  get_best_cover is the most-hidden node (STRICT floor, escalating near->far, give-ground) for a committed hold; get_quick_cover the nearest decent one (LENIENT floor, small radius) for a brief duck; get_safe_cover an omnidirectional hide (safe_cover + an all-round floor sampled over SAFE_DIRS).
+- `find_good_cover(npc, threat_pos, opts)`, `find_any_cover(npc, threat_pos, opts)`, `get_safe_cover(npc, opts)`, `find_free_lane(npc, dir, m, arc, spread)`, `find_back_lane(npc, threat_pos, opts)` - cover and lane finders.
+  find_good_cover is a node that hides him well (STRICT floor, escalating near->far, give-ground) for a committed hold; find_any_cover the best node there is if it hides him at least partly (LENIENT floor, small radius, give-ground) for a brief duck; get_safe_cover an omnidirectional hide (safe_cover + an all-round floor sampled over SAFE_DIRS).
+  Hidden means the better of standing and crouched toward the position passed. Which stance he needs is the caller's, and a pick promises nothing about another enemy.
   A pick lies within the radius of the search position: X-Ray's evaluator scores its last pick again within 3 x radius of a moved search (`cover_manager_inline.h`, `CCoverManager::best_cover`), so each search empties the evaluator before and after with two calls under half a metre, the second larger so it cannot be answered from the 1 s inertia, and a pick outside the radius is refused.
   All are claim-aware and search from the NPC's position; the directional two floor on `min(stand,crouch)` toward the threat, `opts.radius` required. find_free_lane is clear-lane fans that take any ground away, shorter lanes included.
   find_back_lane backs him away from a point: each heading is asked the length that ends `opts.goal_m` from it, the end is measured, and only one at least `opts.min_m` out and within `opts.max_walk_m` is returned. See `doc/library/modding/cover-and-los-queries.md`.
@@ -867,7 +872,9 @@ MCM registration for xlibs. Banner slide, description, and dynamic version text 
 The one home for aliases that keep a released mod running across an xlibs API change. `on_game_start` installs each alias into its module, and each names the mod it serves and when it goes.
 
 - `xlevel.get_actor_level_id`, `xlevel.get_smart_display_name`, `xtime.game_sec` - aliases of `get_actor_level`, `get_smart_name`, `get_game_sec` (identical bodies) for COMPASS, which calls them in `compass_station.script` behind existence checks. Drop once COMPASS moves to the new names.
-- `xcombat.find_flee_lane`, `xcombat.find_cover`, `xcombat.COVER` - for Nemesis Spawn System (`nemesis_core.script`, `nemesis_chase.script`). `find_flee_lane` aliases `find_free_lane`, and `find_cover` routes NEAREST to `get_quick_cover` and BEST to `get_best_cover`, owned by the NPC. Drop once Nemesis moves.
+- `xcombat.find_flee_lane`, `xcombat.find_cover`, `xcombat.COVER` - for Nemesis Spawn System (`nemesis_core.script`, `nemesis_chase.script`). `find_flee_lane` aliases `find_free_lane`, and `find_cover` routes NEAREST to `find_any_cover` and BEST to `find_good_cover`, owned by the NPC. Drop once Nemesis moves.
+- `xcombat.get_best_cover`, `xcombat.get_quick_cover` - aliases of `find_good_cover`, `find_any_cover` for AlifeTactics 1.3.0.
+  Drop once the AlifeTactics release after 1.3.0 ships.
 
 ---
 

@@ -25,14 +25,14 @@ xcombat.SNIPER_KINDS = {
     w_sniper = true,
 }
 
--- Metres per weapon kind: min, closer the weapon works against him; optimal, where he chooses to fight; effective, past this a hit is unlikely.
+-- Metres per kind: min, closer works against him (a firearm never under 3 m); optimal, where he chooses to fight; effective, past this a hit is unlikely.
 xcombat.WEAPON_RANGES = {
     w_melee     = { min = 0,  optimal = 1,  effective = 2   },
-    w_shotgun   = { min = 0,  optimal = 5,  effective = 15  },
-    w_pistol    = { min = 2,  optimal = 8,  effective = 25  },
-    w_smg       = { min = 3,  optimal = 12, effective = 40  },
-    w_rifle     = { min = 5,  optimal = 20, effective = 80  },
-    w_sniper    = { min = 20, optimal = 50, effective = 150 },
+    w_shotgun   = { min = 3,  optimal = 5,  effective = 15  },
+    w_pistol    = { min = 4,  optimal = 8,  effective = 25  },
+    w_smg       = { min = 5,  optimal = 12, effective = 40  },
+    w_rifle     = { min = 8,  optimal = 20, effective = 80  },
+    w_sniper    = { min = 15, optimal = 50, effective = 150 },
     w_explosive = { min = 20, optimal = 40, effective = 100 },
 }
 
@@ -953,7 +953,7 @@ function xcombat.set_combat(npc, opts)
     end
     local state = opts.state or _get_combat_state(fire, opts.posture, opts.movement)
     if not state then return false, gate end
-    local aim = (intent == xcombat.FIRE or intent == xcombat.SNIPE) and opts.enemy or nil
+    local aim = intent ~= xcombat.STOW and opts.enemy or nil
     state_mgr.set_state(npc, state, nil, nil, { look_object = aim }, { fast_set = true })
     if not opts.state then
         local body = BODY_KEY[opts.posture]
@@ -1559,8 +1559,8 @@ function xcombat.on_reload_stop(fn)
     return _register_forwarded(fn, "CAI_Stalker__OnWeaponReloadStop", "npc_on_weapon_reload_stop")
 end
 
---- get_best_cover: the most-hidden cover node toward threat_pos (a HIDE base), or nil. For a committed hold (retreat).
---- Escalating near->far best_cover, STRICT floor, optional give-ground, claim-aware; caller falls back to find_free_lane on nil.
+--- find_good_cover: a cover node that hides him well toward threat_pos, or nil. For a committed hold (retreat, outrange).
+--- Hidden in the better stance toward that one position, STRICT floor, near->far, give-ground, claim-aware; the stance and other enemies are the caller's.
 --- @safety SAFE - nil when nothing qualifies; asserts on a missing opt
 --- @cost O(covers-in-radius) x1-2 | 1 best_cover near (~13us at load), a 2nd far only on a miss (~70us); no raycasts
 --- @src xray/script_game_object3.cpp:81 (best_cover bind), xray/ai/stalker/ai_stalker_cover.cpp:152 (engine near->far)
@@ -1568,9 +1568,9 @@ end
 --- @param threat_pos vector the position to hide from
 --- @param opts table { radius, radius_far?, max_dist?, give_ground?, search_pos?, owner_id? }
 --- @return number|nil cover vertex id, or nil
-function xcombat.get_best_cover(npc, threat_pos, opts)
+function xcombat.find_good_cover(npc, threat_pos, opts)
     assert(threat_pos and opts and opts.radius,
-        "xcombat.get_best_cover requires threat_pos and opts.radius (radius_far, max_dist, give_ground, search_pos, owner_id optional)")
+        "xcombat.find_good_cover requires threat_pos and opts.radius (radius_far, max_dist, give_ground, search_pos, owner_id optional)")
     local cfg = {
         threat_pos = threat_pos, search_pos = opts.search_pos or npc:position(),
         max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = opts.give_ground,
@@ -1582,21 +1582,21 @@ function xcombat.get_best_cover(npc, threat_pos, opts)
     return nil
 end
 
---- get_quick_cover: the nearest decent cover node toward threat_pos, or nil. For a brief use (reload).
---- Small radius growing, LENIENT floor, no give-ground, claim-aware. best_cover, not the dead get_nearby_covers (tested 0/102).
+--- find_any_cover: the best cover node there is toward threat_pos if it hides him at least partly, or nil. For a brief use (reload).
+--- Hidden in the better stance toward that one position, LENIENT floor, radius growing, give-ground, claim-aware; stance and other enemies are the caller's.
 --- @safety SAFE - nil when nothing qualifies; asserts on a missing opt
 --- @cost O(covers-in-radius) x1-2 | 1 best_cover at a small radius (~7us at load), a 2nd on a miss; no raycasts
 --- @src xray/script_game_object3.cpp:81 (best_cover bind)
 --- @param npc game_object
 --- @param threat_pos vector the position to hide from (the watcher)
---- @param opts table { radius, radius_far?, max_dist?, search_pos?, owner_id? }
+--- @param opts table { radius, radius_far?, max_dist?, give_ground?, search_pos?, owner_id? }
 --- @return number|nil cover vertex id, or nil
-function xcombat.get_quick_cover(npc, threat_pos, opts)
+function xcombat.find_any_cover(npc, threat_pos, opts)
     assert(threat_pos and opts and opts.radius,
-        "xcombat.get_quick_cover requires threat_pos and opts.radius (radius_far, max_dist, search_pos, owner_id optional)")
+        "xcombat.find_any_cover requires threat_pos and opts.radius (radius_far, max_dist, give_ground, search_pos, owner_id optional)")
     local cfg = {
         threat_pos = threat_pos, search_pos = opts.search_pos or npc:position(),
-        max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = nil,
+        max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = opts.give_ground,
         floor = COVER_FLOOR_LENIENT, owner_id = opts.owner_id,
     }
     local vid = _find_cover_at(npc, opts.radius, cfg)

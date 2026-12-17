@@ -1,10 +1,10 @@
 --- xcompat: aliases that keep released consumers running across an xlibs API change; each names its consumer and its removal
 
---- find_cover before 6f6cc6b: NEAREST maps to get_quick_cover, BEST to get_best_cover, both owned by the npc so its own register_cover still passes.
+--- find_cover before 6f6cc6b: NEAREST maps to find_any_cover, BEST to find_good_cover, both owned by the npc so its own register_cover still passes.
 local function _find_cover(npc, enemy_pos, opts)
     local args = { radius = opts.radius, search_pos = opts.search_pos, owner_id = npc:id() }
-    if opts.selection == xcombat.COVER.BEST then return xcombat.get_best_cover(npc, enemy_pos, args) end
-    return xcombat.get_quick_cover(npc, enemy_pos, args)
+    if opts.selection == xcombat.COVER.BEST then return xcombat.find_good_cover(npc, enemy_pos, args) end
+    return xcombat.find_any_cover(npc, enemy_pos, args)
 end
 
 --- Install the aliases on every new game and save load, before any consumer's runtime call reaches them.
@@ -16,4 +16,6 @@ function on_game_start()
     xcombat.find_flee_lane = xcombat.find_free_lane
     xcombat.COVER = { NEAREST = "nearest", BEST = "best" }
     xcombat.find_cover = _find_cover
+    xcombat.get_best_cover = xcombat.find_good_cover
+    xcombat.get_quick_cover = xcombat.find_any_cover
 end
