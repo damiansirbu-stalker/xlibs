@@ -27,6 +27,7 @@
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
 
+    - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
   xsound
     - Added an unfiltered option to play_at. The play reaches no other mod's sound listener, so a tool hears the exact file.
     - Changed the sound names to the ones X-Ray and Anomaly use. parse_blob is parse_ogg_comment, and it returns min_distance, max_distance, base_volume and max_ai_distance.

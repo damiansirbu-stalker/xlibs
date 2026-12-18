@@ -1,4 +1,4 @@
---- xcompat: aliases that keep released consumers running across an xlibs API change; each names its consumer and its removal
+--- xcompat: the aliases Damian ordered; each names his order, its consumer and its removal task on the line above it
 
 --- find_cover before 6f6cc6b: NEAREST maps to find_any_cover, BEST to find_good_cover, both owned by the npc so its own register_cover still passes.
 local function _find_cover(npc, enemy_pos, opts)
@@ -10,10 +10,10 @@ end
 --- Install the aliases on every new game and save load, before any consumer's runtime call reaches them.
 --- Each alias's consumer, call sites and removal: doc/architecture.md, xcompat.script.
 function on_game_start()
-    xlevel.get_actor_level_id = xlevel.get_actor_level
-    xlevel.get_smart_display_name = xlevel.get_smart_name
-    xtime.game_sec = xtime.get_game_sec
+    -- ordered by Damian 2026-12-18, Nemesis Spawn System 1.0.3, x039
     xcombat.find_flee_lane = xcombat.find_free_lane
+    -- ordered by Damian 2026-12-18, Nemesis Spawn System 1.0.3, x039
     xcombat.COVER = { NEAREST = "nearest", BEST = "best" }
+    -- ordered by Damian 2026-12-18, Nemesis Spawn System 1.0.3, x039
     xcombat.find_cover = _find_cover
 end
