@@ -53,6 +53,7 @@
     - Changed the weapon minimums in WEAPON_RANGES: sniper 15, rifle 8, SMG 5, pistol 4, shotgun 3. No firearm stays under 3 m, the floor of the X-Ray cover search.
     - Fixed find_good_cover and find_any_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.
       Every search now starts clean and leaves nothing behind for X-Ray's own next search, and every pick is checked against the radius.
+    - Added get_move_speed. It reads a stalker's speed for one movement key from his own speed table, after every mod's patch, so a mod can plan how far he gets in a given time.
     - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
     - Added on_take_cover_destination. It registers a handler on each new cover point X-Ray picks for a stalker's move to cover, and returns false on an exe without that event.
     - Fixed set_combat never strapping the weapon or setting panic for a state that asks them, such as sprint. A stalker held by a takeover ran at the danger pace with his weapon out.

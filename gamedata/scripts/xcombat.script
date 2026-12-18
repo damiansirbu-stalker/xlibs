@@ -553,6 +553,34 @@ function xcombat.get_weapon_kind(npc, hands_only)
     return kind
 end
 
+-- Movement speeds per section and key, read once: the table is fixed at load until the Lua state reloads.
+local _move_speed_memo = {}
+
+--- A stalker's speed in m/s for one of X-Ray's movement table keys (danger_stand_walk_backward ...), from his own movement_speeds; nil when absent.
+--- Memoized per section and key: pure for the session, read after every DLTX patch (Cache only what never changes).
+--- @safety SAFE - nil for a nil npc, a section with no movement_speeds, or a missing key
+--- @cost O(1) | 2 ini reads on the first call per section and key, then a table read
+--- @src anomaly/configs/creatures/m_stalker.ltx:292-325 (stalker_movement_speeds), xray/stalker_velocity_collection.cpp:37
+--- @param npc game_object stalker
+--- @param key string a movement table key, e.g. "danger_stand_walk_backward"
+--- @return number|nil speed in m/s
+function xcombat.get_move_speed(npc, key)
+    if not npc then return nil end
+    local section = npc:section()
+    local by_key = _move_speed_memo[section]
+    if not by_key then
+        by_key = {}
+        _move_speed_memo[section] = by_key
+    end
+    local speed = by_key[key]
+    if speed == nil then
+        local speeds = ini_sys:r_string_ex(section, "movement_speeds")
+        speed = speeds and ini_sys:r_float_ex(speeds, key) or false
+        by_key[key] = speed
+    end
+    return speed or nil
+end
+
 --- The distances { min, optimal, effective } in metres for a weapon kind. Unknown kinds fall back to the rifle so any armed NPC has usable distances.
 --- @safety SAFE - pure table lookup
 --- @cost O(1) | 0 luabind

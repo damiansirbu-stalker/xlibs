@@ -171,6 +171,7 @@ if xcombat.fire_make_sense(npc, enemy) then ... end
 Combat-AI primitives for script-driven NPC combat, plus wrappers over the per-NPC combat-AI engine binds. The GOAP takeover machinery lives in xgraft below.
 Registers no callbacks and holds no game state. Caches are transient (TTL, level-key) or session-stable exe probes.
 
+- `get_move_speed(npc, key)` - His speed in m/s for one of X-Ray's movement table keys, from his own `movement_speeds` after every DLTX patch, memoized per section and key since the table is fixed at load.
 - `get_weapon_kind(npc)`, `get_weapon_range(kind)` - Active weapon kind (TTL-cached) and its `min`, `optimal` and `effective` distances from `WEAPON_RANGES`
 - `get_range_band(dist, kind)`, `compute_range_state(my_kind, his_kind, dist)` - A distance against one weapon ("too_close", "in", "out"), and against both, first test wins:
   `too_close` inside my min, `outranged` inside his effective while his effective x 1.2 stays short of my optimal, `outranging` past that reach and inside my effective
