@@ -169,7 +169,7 @@ if xcombat.fire_make_sense(npc, enemy) then ... end
 ```
 
 Combat-AI primitives for script-driven NPC combat, plus wrappers over the per-NPC combat-AI engine binds. The GOAP takeover machinery lives in xgraft below.
-Registers no callbacks and holds no game state. Caches are transient (TTL, level-key) or session-stable exe probes.
+Registers no callbacks and holds no game state. Caches are transient (TTL, level-key), session-stable exe probes, or memos of static config (the movement speeds, the strap bone per section).
 
 - `get_move_speed(npc, key)` - His speed in m/s for one of X-Ray's movement table keys, from his own `movement_speeds` after every DLTX patch, memoized per section and key since the table is fixed at load.
 - `get_weapon_kind(npc)`, `get_weapon_range(kind)` - Active weapon kind (TTL-cached) and its `min`, `optimal` and `effective` distances from `WEAPON_RANGES`
@@ -205,7 +205,7 @@ Registers no callbacks and holds no game state. Caches are transient (TTL, level
   find_back_lane backs him away from a point: each heading is asked the length that ends `opts.goal_m` from it, the end is measured, and only one at least `opts.min_m` out and within `opts.max_walk_m` is returned. See `doc/library/modding/cover-and-los-queries.md`.
 - `send_to(npc, vid)`, `is_arrived(npc)` - Engine-routed movement (nearest-accessible fallback) and arrival truth
 - `is_indoor(pos)` - Indoor-level table plus a roof-and-wall raycast
-- `register_cover(lvid, owner_id)`, `release_cover(lvid, owner_id)` - Ownership-checked reservation over the VANILLA `db.used_level_vertex_ids` ledger, so a claim coordinates with vanilla cover schemes (axr_fight_from_cover and kin) and other AT NPCs; the get_*_cover finders consult it to skip a held node.
+- `register_cover(lvid, owner_id)`, `release_cover(lvid, owner_id)` - Ownership-checked reservation over the VANILLA `db.used_level_vertex_ids` ledger, so a claim coordinates with vanilla cover schemes (axr_fight_from_cover and kin) and other AT NPCs; the cover finders consult it to skip a held node.
 - `get_squad_ordinal(squad_id, npc_id)` - Stable per-member spread bucket
 
 Engine fire-gate wrappers (themrdemonized/xray-monolith PRs #594 aim+vision, #595 switch veto, #596 fire gates).

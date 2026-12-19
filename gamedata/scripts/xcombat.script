@@ -559,7 +559,7 @@ local _move_speed_memo = {}
 --- A stalker's speed in m/s for one of X-Ray's movement table keys (danger_stand_walk_backward ...), from his own movement_speeds; nil when absent.
 --- Memoized per section and key: pure for the session, read after every DLTX patch (Cache only what never changes).
 --- @safety SAFE - nil for a nil npc, a section with no movement_speeds, or a missing key
---- @cost O(1) | 2 ini reads on the first call per section and key, then a table read
+--- @cost O(1) | 1 luabind trivial (section) per call; 2 ini reads on the first call per section and key
 --- @src anomaly/configs/creatures/m_stalker.ltx:292-325 (stalker_movement_speeds), xray/stalker_velocity_collection.cpp:37
 --- @param npc game_object stalker
 --- @param key string a movement table key, e.g. "danger_stand_walk_backward"
