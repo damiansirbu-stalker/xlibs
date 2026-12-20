@@ -12,6 +12,13 @@ local DEFAULT_SHOWTIME_SEC = 7
 local _last_news = 0
 local _news_hooked = false
 
+-- Add a spot and read back whether it exists, so a rejected add (bad spot type, invalid object) reads false; the caller guards level.present().
+-- @cost O(1) | 2 luabind heavy (map_add_object_spot + map_has_object_spot)
+local function _add_verified_spot(id, marker_type, label)
+    level.map_add_object_spot(id, marker_type, label)
+    return level.map_has_object_spot(id, marker_type) ~= 0
+end
+
 --- Hooked over each vanilla send_tip sink: run the original line, then stamp the last-news clock.
 --- @safety SAFE - passes straight through to the original send_tip; the only added work is one timestamp write
 --- @cost O(1) | 1 os.clock per drawn PDA line, on top of the original send_tip cost
@@ -51,12 +58,9 @@ function add_squad_marker(squad_id, opts)
     local label = opts.label or "Squad"
     local stored_type = squad_markers[squad_id]
     if stored_type then level.map_remove_object_spot(squad_id, stored_type) end
-    level.map_add_object_spot(squad_id, marker_type, label)
-    if level.map_has_object_spot(squad_id, marker_type) ~= 0 then
-        squad_markers[squad_id] = marker_type
-        return true
-    end
-    return false
+    if not _add_verified_spot(squad_id, marker_type, label) then return false end
+    squad_markers[squad_id] = marker_type
+    return true
 end
 
 --- Clear all squad markers. Removes each stored spot (level.present()-guarded) and empties the ledger; used on a full reset.
@@ -88,8 +92,7 @@ function add_entity_marker(id, opts)
     local marker_type = opts.marker_type or DEFAULT_MARKER_TYPE
     local label = opts.label or "Entity"
     level.map_remove_object_spot(id, marker_type)
-    level.map_add_object_spot(id, marker_type, label)
-    return level.map_has_object_spot(id, marker_type) ~= 0
+    return _add_verified_spot(id, marker_type, label)
 end
 
 --- Remove entity marker. Guards level.present() then removes the object's spot of this type (no ledger; caller owns lifetime).

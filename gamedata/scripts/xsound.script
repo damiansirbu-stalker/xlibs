@@ -14,8 +14,8 @@ local _is_unfiltered = false
 local LOUDNESS_ROLLOFF = 0.75
 local LOUDNESS_CULL = 0.01
 
--- Forward declaration: play_at/create_sound call _register (defined below _update), so the name resolves at those earlier call sites.
-local _register
+-- Forward declarations: _register and _unregister are defined below _update, and play_at, create_sound and _update call them earlier.
+local _register, _unregister
 
 local sound_object_t = sound_object
 local time_global, GetEvent = time_global, GetEvent
@@ -94,6 +94,24 @@ local function _compute_step(current, target, smoothing, dt_sec)
     return current - delta
 end
 
+-- Free the slots of the handles a pass marked finished.
+-- @cost O(n_dead) | 0 luabind
+local function _remove_dead()
+    for i = #_dead, 1, -1 do
+        _active[_dead[i]] = nil
+        _dead[i] = nil
+    end
+end
+
+-- Take the next handle for an entry; the caller registers the tick.
+-- @cost O(1) | 0 luabind
+local function _add_handle(entry)
+    local handle = _NEXT_HANDLE
+    _NEXT_HANDLE = _NEXT_HANDLE + 1
+    _active[handle] = entry
+    return handle
+end
+
 -- Per-frame volume lerp plus auto-cleanup when a releasing handle reaches 0.
 -- @cost O(n_active) | 0 luabind (sound_object.volume is property assign)
 local function _update()
@@ -114,15 +132,9 @@ local function _update()
         end
         if finished then _dead[#_dead + 1] = handle end
     end
-    for i = #_dead, 1, -1 do
-        _active[_dead[i]] = nil
-        _dead[i] = nil
-    end
+    _remove_dead()
 
-    if next(_active) == nil and _registered then
-        UnregisterScriptCallback("actor_on_update", _update)
-        _registered = false
-    end
+    if next(_active) == nil then _unregister() end
 end
 
 -- Fan a fired seam to its listener list, multiplying each listener's { volume_mult } into the relay's shared result table.
@@ -299,9 +311,7 @@ function play_at(snd_path, opts)
         snd.min_distance = opts.min_distance
         snd.max_distance = opts.max_distance
     end
-    local handle = _NEXT_HANDLE
-    _NEXT_HANDLE = _NEXT_HANDLE + 1
-    _active[handle] = {
+    local handle = _add_handle({
         sound         = snd,
         path          = snd_path,
         volume        = volume,
@@ -309,7 +319,7 @@ function play_at(snd_path, opts)
         smoothing     = 1.0,
         releasing     = false,
         oneshot       = true,
-    }
+    })
     _register()
     return handle
 end
@@ -335,10 +345,7 @@ function stop_shots()
         if entry.oneshot and entry.sound:playing() then entry.sound:stop() end
         if entry.oneshot then _dead[#_dead + 1] = handle end
     end
-    for i = #_dead, 1, -1 do
-        _active[_dead[i]] = nil
-        _dead[i] = nil
-    end
+    _remove_dead()
 end
 
 --- Duration of a sound file in milliseconds, WITHOUT playing it - for spacing one-shots by their own length.
@@ -361,6 +368,14 @@ _register = function()
     _last_tick = time_global()
     RegisterScriptCallback("actor_on_update", _update)
     _registered = true
+end
+
+-- Drop the actor_on_update tick when it is registered; the counterpart of _register.
+-- @cost O(1) | 1 luabind (UnregisterScriptCallback) when registered, 0 otherwise
+_unregister = function()
+    if not _registered then return end
+    UnregisterScriptCallback("actor_on_update", _update)
+    _registered = false
 end
 
 --- Create a handle for a looping sound, played immediately at volume 0 so the handle is live.
@@ -386,16 +401,14 @@ function create_sound(snd_path, opts)
     snd:play_at_pos(db.actor, pos, 0, flags)
     snd.volume = 0
 
-    local handle = _NEXT_HANDLE
-    _NEXT_HANDLE = _NEXT_HANDLE + 1
-    _active[handle] = {
+    local handle = _add_handle({
         sound         = snd,
         path          = snd_path,
         volume        = 0,
         target_volume = 0,
         smoothing     = opts.smoothing or 1.0,
         releasing     = false,
-    }
+    })
     _register()
     return handle
 end
@@ -736,9 +749,6 @@ function on_game_start()
         end
     end
     _active = {}
-    if _registered then
-        UnregisterScriptCallback("actor_on_update", _update)
-        _registered = false
-    end
+    _unregister()
     _NEXT_HANDLE = 1
 end

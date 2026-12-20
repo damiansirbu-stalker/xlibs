@@ -188,9 +188,7 @@ end
 --- @param npc game_object
 function xgraft.release_takeover(npc)
     if not npc then return end
-    local id = npc:id()
-    _takeover_installed[id] = nil
-    _takeover_blocked[id] = nil
+    xgraft.release_takeover_id(npc:id())
 end
 
 --- Id-keyed sibling of release_takeover for callers holding no game_object (server-side unregister).

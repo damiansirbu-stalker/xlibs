@@ -306,9 +306,21 @@ local function _get_eye(obj)
     return vector():set(pos.x, pos.y + BODY_Y.STAND_EYE, pos.z)
 end
 
+-- The distance-only ray of the shot and lane tests: the first hit along dir within range, 0 when nothing is hit.
+-- @cost O(1) | 6 luabind (ray_pick ctor + set_flags/position/direction/range + query + get_distance)
+local function _get_ray_dist(pos, dir, range, flags)
+    local ray = ray_pick()
+    ray:set_flags(flags)
+    ray:set_position(pos)
+    ray:set_direction(dir)
+    ray:set_range(range)
+    ray:query()
+    return ray:get_distance()
+end
+
 -- Capped fire-clearance ray from origin toward the enemy chest; returns (blocker distance or nil when clear, distance to the chest).
 -- Gap vs the engine ray: no transparency accumulation, so glass and bushes read as blockers the engine's own gate shoots through.
--- @cost O(1) | 6 luabind (ray_pick ctor + set_flags/position/direction/range + query + get_distance)
+-- @cost O(1) | 6 luabind (one _get_ray_dist)
 local function _compute_lane_hit(origin, enemy_pos)
     local dx = enemy_pos.x - origin.x
     local dy = (enemy_pos.y + BODY_Y.CHEST) - origin.y
@@ -317,13 +329,8 @@ local function _compute_lane_hit(origin, enemy_pos)
     local range = dist - ENEMY_BODY_CLEARANCE_M - SELF_CLEARANCE_M
     if range <= 0 then return nil, dist end
     local ux, uy, uz = dx/dist, dy/dist, dz/dist
-    local ray = ray_pick()
-    ray:set_flags(RQ_BOTH)
-    ray:set_position(vector():set(origin.x + ux*SELF_CLEARANCE_M, origin.y + uy*SELF_CLEARANCE_M, origin.z + uz*SELF_CLEARANCE_M))
-    ray:set_direction(vector():set(ux, uy, uz))
-    ray:set_range(range)
-    ray:query()
-    local hit = ray:get_distance()
+    local hit = _get_ray_dist(vector():set(origin.x + ux*SELF_CLEARANCE_M, origin.y + uy*SELF_CLEARANCE_M, origin.z + uz*SELF_CLEARANCE_M),
+        vector():set(ux, uy, uz), range, RQ_BOTH)
     if hit > 0 and hit < range then return hit + SELF_CLEARANCE_M, dist end
     return nil, dist
 end
@@ -1016,13 +1023,7 @@ function xcombat.is_line_blocked(a, b, opts)
     local range = dist - sc - tc
     if range < 1 then return false end
     local ux, uy, uz = dx/dist, dy/dist, dz/dist
-    local ray = ray_pick()
-    ray:set_flags(opts.flags or RQ_BOTH)
-    ray:set_position(vector():set(a.x + ux*sc, sy + uy*sc, a.z + uz*sc))
-    ray:set_direction(vector():set(ux, uy, uz))
-    ray:set_range(range)
-    ray:query()
-    local hit = ray:get_distance()
+    local hit = _get_ray_dist(vector():set(a.x + ux*sc, sy + uy*sc, a.z + uz*sc), vector():set(ux, uy, uz), range, opts.flags or RQ_BOTH)
     return hit > 0 and hit < range - 1.0
 end
 

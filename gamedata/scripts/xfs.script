@@ -50,6 +50,24 @@ local function _get_attributes(path)
     return attributes
 end
 
+-- The file names one listing of a mount returns under flags; with ext only the matching names, the extension stripped.
+-- @cost 1 luabind (file_list_open) + O(entries)
+local function _read_listing(mount, dir, flags, ext)
+    local out = {}
+    local fl = getFS():file_list_open(mount, dir, flags)
+    local ext_len = ext and #ext
+    for i = 1, (fl and fl:Size() or 0) do
+        local fname = fl:GetAt(i - 1)
+        if not ext then
+            out[#out + 1] = fname
+        elseif fname:sub(-ext_len) == ext then
+            out[#out + 1] = fname:sub(1, -ext_len - 1)
+        end
+    end
+    if fl then fl:Free() end
+    return out
+end
+
 --- List the subfolder names directly under a directory in a mount, cleaned of separators and . / .. entries.
 --- Root-only (not recursive). A missing directory yields an empty list.
 --- @safety SAFE - nil-guarded (empty list on a missing dir)
@@ -77,19 +95,7 @@ end
 --- @param ext string|nil Optional extension filter (e.g. ".ogg"); stripped from returned names
 --- @return table The array of file names
 function read_files(mount, dir, ext)
-    local out = {}
-    local fl = getFS():file_list_open(mount, dir, bit_or(FS.FS_ListFiles, FS.FS_RootOnly))
-    local ext_len = ext and #ext
-    for i = 1, (fl and fl:Size() or 0) do
-        local fname = fl:GetAt(i - 1)
-        if not ext then
-            out[#out + 1] = fname
-        elseif fname:sub(-ext_len) == ext then
-            out[#out + 1] = fname:sub(1, -ext_len - 1)
-        end
-    end
-    if fl then fl:Free() end
-    return out
+    return _read_listing(mount, dir, bit_or(FS.FS_ListFiles, FS.FS_RootOnly), ext)
 end
 
 --- List the file names under a directory in a mount, recursing into subfolders because FS_RootOnly is omitted.
@@ -101,19 +107,7 @@ end
 --- @param ext string|nil Optional extension filter (e.g. ".script"); stripped from returned names
 --- @return table The array of subpath-qualified file names
 function read_files_deep(mount, dir, ext)
-    local out = {}
-    local fl = getFS():file_list_open(mount, dir, FS.FS_ListFiles)
-    local ext_len = ext and #ext
-    for i = 1, (fl and fl:Size() or 0) do
-        local fname = fl:GetAt(i - 1)
-        if not ext then
-            out[#out + 1] = fname
-        elseif fname:sub(-ext_len) == ext then
-            out[#out + 1] = fname:sub(1, -ext_len - 1)
-        end
-    end
-    if fl then fl:Free() end
-    return out
+    return _read_listing(mount, dir, FS.FS_ListFiles, ext)
 end
 
 --- Read a whole text file from disk (libc io on a real path, not the engine VFS), or nil if unreadable.

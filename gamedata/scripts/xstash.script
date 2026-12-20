@@ -94,13 +94,8 @@ end
 --- @param stash_id number Stash object ID
 --- @return table|nil Array of section names
 function collect_stash_items(stash_id)
-    if not stash_id then return nil end
-    if not treasure_manager or not treasure_manager.caches then return nil end
-
-    local contents = treasure_manager.caches[stash_id]
-    if type(contents) ~= "string" then return nil end
-
-    local items = str_explode(contents, ",")
+    local items = get_stash_items(stash_id)
+    if not items then return nil end
 
     treasure_manager.caches[stash_id] = true
     if level.present() then level.map_remove_object_spot(stash_id, "treasure") end

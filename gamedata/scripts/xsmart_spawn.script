@@ -216,10 +216,7 @@ function clear_exclusive_spawn(smart, key)
     if not smart or not key then return false end
     smart.faction_controlled = nil
     smart.faction = smart.default_faction
-    if smart.respawn_params then
-        smart.respawn_params[key] = nil
-    end
-    return true
+    return clear_shared_spawn(smart, key)
 end
 
 --- Reset all smart terrain spawn counters to zero (already_spawned[k].num and last_respawn_update) on every respawn-capable smart.

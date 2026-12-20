@@ -98,12 +98,15 @@ local function _get_step_ms(timeout_ms, deadline)
     return math_min(timeout_ms, left)
 end
 
--- Apply the next step's cap to a handle; a request handle also caps the wait for the response headers.
-local function _set_step_timeout(handle, step_ms, is_request)
+-- Apply the next step's cap to a handle, a request handle's wait for the response headers included; false once the deadline has passed.
+local function _try_step_timeout(handle, timeout_ms, deadline, is_request)
+    local step_ms = _get_step_ms(timeout_ms, deadline)
+    if not step_ms then return false end
     _winhttp.xnet_set_timeouts(handle, step_ms, step_ms, step_ms, step_ms)
     if is_request then
         _winhttp.xnet_set_option(handle, OPTION_RECEIVE_RESPONSE_TIMEOUT, _ffi.new("uint32_t[1]", step_ms), 4)
     end
+    return true
 end
 
 -- scheme://host[:port][/path] into (secure, host, port, path); nil host on a malformed url.
@@ -169,9 +172,7 @@ local function _run_winhttp(handles, req)
     if session == nil then session = winhttp.xnet_open(agent, ACCESS_DEFAULT_PROXY, nil, nil, 0) end
     if session == nil then return nil, _format_failure("WinHttpOpen") end
     handles[#handles + 1] = session
-    local step_ms = _get_step_ms(timeout_ms, deadline)
-    if not step_ms then return nil, REASON_TIMED_OUT end
-    _set_step_timeout(session, step_ms, false)
+    if not _try_step_timeout(session, timeout_ms, deadline, false) then return nil, REASON_TIMED_OUT end
     local connect = winhttp.xnet_connect(session, _build_wide(host), port, 0)
     if connect == nil then return nil, _format_failure("WinHttpConnect") end
     handles[#handles + 1] = connect
@@ -181,15 +182,11 @@ local function _run_winhttp(handles, req)
     winhttp.xnet_set_option(request, OPTION_MAX_REDIRECTS, _ffi.new("uint32_t[1]", MAX_REDIRECTS), 4)
     local headers = header_block and _build_wide(header_block)
     local size = body and #body or 0
-    step_ms = _get_step_ms(timeout_ms, deadline)
-    if not step_ms then return nil, REASON_TIMED_OUT end
-    _set_step_timeout(request, step_ms, true)
+    if not _try_step_timeout(request, timeout_ms, deadline, true) then return nil, REASON_TIMED_OUT end
     if winhttp.xnet_send_request(request, headers, headers and HEADERS_NUL_TERMINATED or 0, body, size, size, 0) == 0 then
         return nil, _format_failure("WinHttpSendRequest")
     end
-    step_ms = _get_step_ms(timeout_ms, deadline)
-    if not step_ms then return nil, REASON_TIMED_OUT end
-    _set_step_timeout(request, step_ms, true)
+    if not _try_step_timeout(request, timeout_ms, deadline, true) then return nil, REASON_TIMED_OUT end
     if winhttp.xnet_receive_response(request, nil) == 0 then return nil, _format_failure("WinHttpReceiveResponse") end
     local status, status_len = _ffi.new("uint32_t[1]"), _ffi.new("uint32_t[1]", 4)
     if winhttp.xnet_query_headers(request, QUERY_STATUS_NUMBER, nil, status, status_len, nil) == 0 then
@@ -201,9 +198,7 @@ local function _run_winhttp(handles, req)
         local chunk = _ffi.new("uint8_t[?]", available[0])
         if winhttp.xnet_read_data(request, chunk, available[0], read) == 0 then return nil, _format_failure("WinHttpReadData") end
         parts[#parts + 1] = _ffi.string(chunk, read[0])
-        step_ms = _get_step_ms(timeout_ms, deadline)
-        if not step_ms then return nil, REASON_TIMED_OUT end
-        _set_step_timeout(request, step_ms, false)
+        if not _try_step_timeout(request, timeout_ms, deadline, false) then return nil, REASON_TIMED_OUT end
         if winhttp.xnet_query_data(request, available) == 0 then return nil, _format_failure("WinHttpQueryDataAvailable") end
     end
     return tonumber(status[0]), table_concat(parts)

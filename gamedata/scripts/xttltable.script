@@ -82,12 +82,7 @@ end
 
 --- Export for save/load (values only, TTLs not preserved).
 function _ttl_table_mt:get_snapshot()
-    self:_clear_expired()
-    local result = {}
-    for key, entry in pairs(self._entries) do
-        result[key] = entry.value
-    end
-    return result
+    return self:get_all()
 end
 
 --- Import from save data; expiry_of(value) returns a row's absolute expiry on the table clock, else default_ttl from load time applies.
