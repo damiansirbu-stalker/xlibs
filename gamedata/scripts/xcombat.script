@@ -44,10 +44,6 @@ local HELD_WEAPON_KINDS = {
     w_pistol = true, w_shotgun = true, w_smg = true, w_rifle = true, w_sniper = true, w_melee = true,
 }
 
-local WEAPON_TTL_MS = 2000
-
--- Sweep expired entries on an interval so an id-keyed TTL cache never grows unbounded.
-local SWEEP_INTERVAL_MS = 60000
 
 -- Ray heights above npc:position() (the feet), measured in game; every combat ray takes its height from here, never a literal.
 xcombat.BODY_Y = {
@@ -117,8 +113,6 @@ local ENC_WALL_RANGE     = 40
 -- a wall within this counts toward "building" (>=3) vs "tunnel" (2)
 local ENC_BUILD_M        = 8
 
-local _next_sweep = setmetatable({}, { __mode = "k" })
-local _sweep_keys = {}
 
 -- The engine combat operators worth naming; resolved once at call time (stalker_ids absent at file body).
 local _operators = nil
@@ -149,27 +143,6 @@ local function _register_scheme_operators()
     end
 end
 
---- Delete every expired entry from an id-keyed TTL cache, at most once a minute.
---- Keys are collected first and deleted in a second pass; _sweep_keys is reused (zero allocation) and _next_sweep is weak-keyed.
---- @safety SAFE - pure Lua table work
---- @cost O(1) between sweeps, O(n) entries on one | 0 luabind
---- @param cache table id-keyed cache of { expires = <ms> }
---- @param tg number time_global() in ms
-local function _clear_expired(cache, tg)
-    if tg < (_next_sweep[cache] or 0) then return end
-    _next_sweep[cache] = tg + SWEEP_INTERVAL_MS
-    local found = 0
-    for key, entry in pairs(cache) do
-        if tg >= entry.expires then
-            found = found + 1
-            _sweep_keys[found] = key
-        end
-    end
-    for i = 1, found do
-        cache[_sweep_keys[i]] = nil
-        _sweep_keys[i] = nil
-    end
-end
 -- Register the +1/+2/+3 sub-action labels for one numeric action id, skipping any id already mapped.
 local function _set_variants(ops, name, aid)
     if type(aid) ~= "number" then return end
@@ -555,24 +528,16 @@ local function _get_combat_planner(npc)
     return cast_planner(mgr:action(stalker_ids.action_combat_planner))
 end
 
-local _weapon_kind_cache = {}
-local _weapon_kind_hands_cache = {}
-
---- Kind string for the weapon an NPC is fighting with (w_rifle / w_pistol / ...), TTL-cached 2s per id so it holds stable through transitions.
---- Reads the active item's kind, accepting only held-and-fightable kinds; falls back to the slot-priority scan (rifle, pistol, knife).
+--- Kind string for the weapon an NPC is fighting with (w_rifle / w_pistol / ...), read live on every call.
+--- Reads the active item's kind, accepting only held-and-fightable kinds; the slot-priority scan (rifle, pistol, knife) answers the empty hands of a swap.
 --- @safety SAFE - returns nil for a monster (no inventory slots, item_in_slot throws) or when no weapon resolves; nil-guarded section reads
---- @cost O(1) | 0 luabind cached; on miss 1 luabind IsMonster + active_item + r_string_ex, else the slot-scan getters + r_string_ex
+--- @cost O(1) | 1 luabind IsMonster + active_item + r_string_ex; with empty hands the slot-scan getters + r_string_ex
 --- @src anomaly/configs/items/weapons/w_*.ltx (kind field), xray/script_ini_file.cpp, xray/script_game_object.cpp (active_item)
 --- @param npc game_object stalker or actor; a monster returns nil
 --- @param hands_only boolean|nil true skips the slot fallback (the actor: a holstered or knife-drawn player reads unarmed, not his backpack gun)
 --- @return string|nil weapon kind, or nil when unarmed/unresolved/a monster
 function xcombat.get_weapon_kind(npc, hands_only)
     if not npc or IsMonster(npc) then return nil end
-    local id = npc:id()
-    local tg = time_global()
-    local cache = hands_only and _weapon_kind_hands_cache or _weapon_kind_cache
-    local entry = cache[id]
-    if entry and tg < entry.expires then return entry.kind end
     local kind = nil
     local active = npc:active_item()
     if active then
@@ -588,8 +553,6 @@ function xcombat.get_weapon_kind(npc, hands_only)
             if section then kind = ini_sys:r_string_ex(section, "kind") end
         end
     end
-    _clear_expired(cache, tg)
-    cache[id] = { kind = kind, expires = tg + WEAPON_TTL_MS }
     return kind
 end
 
@@ -1172,7 +1135,7 @@ end
 --- True when the enemy is WATCHING this combatant: a weapon in hand AND the combatant in his sight (facing cone + clear line).
 --- A holstered or slung gun reads unarmed; the predator read a wind-up answers, a telegraphed leap before a watching gun hands it a free second.
 --- @safety SAFE - false when either side is nil; composes get_weapon_kind + is_in_sight
---- @cost O(1) | get_weapon_kind (TTL-cached) + is_in_sight's 2 luabind + 1 raycast - an event-edge or beat read, never per frame
+--- @cost O(1) | get_weapon_kind + is_in_sight's 2 luabind + 1 raycast - an event-edge or beat read, never per frame
 --- @param enemy game_object the enemy whose attention is asked (stalker or actor)
 --- @param npc game_object the combatant asking whether he is watched
 --- @param cone_deg number the enemy's facing offset to the combatant must be within this many degrees
@@ -1293,28 +1256,17 @@ function xcombat.has_body_in_lane(origin_pos, target_pos, body_pos, lateral_thre
     return px*px + py*py + pz*pz < lateral_thresh_m * lateral_thresh_m
 end
 
--- Squared NPC-to-actor distance TTL cache; 5s bounds the radius-compare error to +-70m at worst-case closure, acceptable for a perceivability gate.
-local DIST_TTL_MS = 5000
-local _actor_dist_cache = {}
-
---- Squared distance from an NPC to the actor, TTL-cached per id (5s); radius-agnostic, so one shared cache serves all consumers.
+--- Squared distance from an NPC to the actor, read live on every call.
 --- Returns math.huge when there is no actor (menu, teardown), so a radius compare reads "far" instead of erroring.
 --- @safety SAFE - nil-actor guarded (math.huge), npc is the caller's live object
---- @cost O(1) | 0 luabind cached; 3 luabind trivial on miss (2 position reads + distance)
---- @src xray/script_game_object_script2.cpp (position), the _weapon_kind_cache TTL precedent above
+--- @cost O(1) | 3 luabind trivial (2 position reads + distance)
+--- @src xray/script_game_object_script2.cpp (position)
 --- @param npc game_object
 --- @return number squared distance in m^2, math.huge when no actor exists
 function xcombat.get_actor_dist(npc)
-    local id = npc:id()
-    local tg = time_global()
-    local entry = _actor_dist_cache[id]
-    if entry and tg < entry.expires then return entry.dist_sqr end
     local actor = db.actor
     if not actor then return math_huge end
-    local dist_sqr = npc:position():distance_to_sqr(actor:position())
-    _clear_expired(_actor_dist_cache, tg)
-    _actor_dist_cache[id] = { dist_sqr = dist_sqr, expires = tg + DIST_TTL_MS }
-    return dist_sqr
+    return npc:position():distance_to_sqr(actor:position())
 end
 
 --- Per-NPC aim tuning: sight swing speed, fine-tracking cap, and target lead (set_aim_params, PR #594).

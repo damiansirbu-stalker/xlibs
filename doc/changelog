@@ -57,6 +57,8 @@
     - Fixed get_equipped_ids writing an error to the log when given the player. It reads the held item and chosen gun of NPC stalkers only.
 
   xcombat
+    - Fixed get_weapon_kind answering with the weapon a stalker had just put away for up to 2 seconds after a swap, and get_actor_dist with a distance up to 5 seconds old.
+      Both read live now. In a 3-minute fight of 22 stalkers the old weapon answer stood 61 times; the empty hands of a swap read the gun in his slots, as before.
     - Changed WEAPON_RANGES to three distances per weapon kind, min, optimal and effective, in place of min and max. get_range_band reads effective.
     - Added compute_range_state. It says whether an enemy is too close, outranges you, or is outranged by you, from both weapons and the distance.
     - Added stop_sudden_attack. It ends X-Ray's sudden attack, the straight walk at an enemy who does not see the stalker, and he goes back to his normal combat actions.
