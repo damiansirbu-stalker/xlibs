@@ -175,19 +175,6 @@ function is_compatible(required)
     return act_patch >= req_patch
 end
 
---- Find a newer release of a mod in its stored update check, linked to its moddb page. It never makes a request.
---- @safety SAFE - a missing moddb slug, no stored tag or a malformed version returns nil.
---- @cost 1 small file read + string compares
---- @param manifest table { name, version, moddb } - name is the GitHub repo under damiansirbu-stalker, moddb the addon slug
---- @return string|nil the newer version
---- @return string|nil the moddb page of the mod
-function find_update(manifest)
-    if not (manifest and manifest.name and manifest.version and manifest.moddb) then return nil end
-    local tag = _read_update_file(manifest.name).tag
-    if tag and _is_newer(tag, manifest.version) then return tag, MODDB_ADDON_URL .. manifest.moddb end
-    return nil
-end
-
 --- Determine whether a newer release of one mod exists: one GitHub request, stored in the mod's own <name>_update.txt.
 --- A save load runs it once per launch within the load's shared 5 s budget; force (the button) always asks, within its own 5 s.
 --- @src xray/xrGame/level_script.cpp:3356 (game.translate_string), xlibs/xnet.script run_request (GET /repos/{owner}/{repo}/releases/latest)
@@ -260,7 +247,7 @@ function get_update_status(manifest)
 end
 
 --- Post the day's PDA message listing every mod with a newer release; nothing when all are current or today's message is out.
---- Every mod's gate calls it on the first frame, and the day mark in xlibs_update.txt keeps it to one message.
+--- Kept on Damian's order of 2026-12-20 while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load.
 --- @src xlibs/xpda.script publish_news (xray/xrGame/script_game_object_script3.cpp give_game_news)
 --- @safety SAFE - a missing state file reads as empty, and publish_news returns false without an actor.
 --- @cost 1 script listing + 1 small file read per published mod + 1 news on a day with an update

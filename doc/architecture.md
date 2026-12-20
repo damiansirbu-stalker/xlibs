@@ -856,7 +856,6 @@ Static tables keyed by section or smart name, read at call time.
 
 - `get_version()` - Version string (e.g. "1.2.3")
 - `is_compatible(required)` - Semver check: same major, actual >= required
-- `find_update(manifest)` - A newer release of a mod from the stored check, with the moddb page built from `manifest.moddb`, or nil. It never makes a request
 - `run_update_check(manifest, force)` - Whether a newer release of one mod exists: one GitHub request (`damiansirbu-stalker/<name>`), stored. Returns the message for the player
 - `show_update_check(manifest, gui)` - The Check for update button: runs the check with `force`, closes MCM, and shows the answer on the menu's message line and as a tip in game
 - `get_manifest()` - The xlibs manifest, which lets xlibs check itself like a mod
@@ -876,7 +875,7 @@ Each mod keeps its state in a separate file on the appdata root, `<name>_update.
 A reply with no status code marks the launch offline and skips the rest of its automatic checks. A forced check that succeeds clears the mark.
 403 or 429 reads as GitHub's limit, 404 or a tag that is not x.y.z as no release, and any other failure as GitHub unavailable.
 The update line under the compatibility line at the foot of the mod's MCM page shows the stored check.
-The gates no longer post the PDA message, so `show_update_news` and its `notified` mark only serve gates from older mod releases, until the next xlibs release removes them.
+The gates no longer post the PDA message. `show_update_news` and its `notified` mark stay on Damian's order of 2026-12-20, marked above the function, while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load, and go once those three are released again.
 The gate writes its lines through the mod's own logger, named like the mod, one tick after the first frame, once the mod has applied its MCM log level. The checks' traces are DEBUG lines.
 Each gate whose check is on also runs the check for xlibs, whose launch mark lets only the first gate ask.
 xlibs itself registers no callback, as the xlibs Rules require, and its day mark keeps the PDA message to one.

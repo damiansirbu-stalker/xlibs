@@ -27,6 +27,9 @@
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
+
+  xlibs
+    - Removed find_update, which no mod called.
     - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
 
   xlevel
