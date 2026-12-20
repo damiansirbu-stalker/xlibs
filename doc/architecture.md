@@ -122,6 +122,7 @@ local name = xcreature.get_name(entity_id)
 - `is_unscriptable(obj)` - Companion, story id, named NPC (xdata.unscriptable_npcs), or story squad. Companion status is read live; only the fixed identity is cached per object, since recruit and dismiss change companionship mid-session.
 - `is_unscriptable_se(se_obj)` - The fixed identity alone, online or offline, without companions
 - `is_task_giver(obj)` - Check NPC/squad ID against active tasks
+- `iterate_task_givers()` - Iterator over the giver ids of the live tasks, failed and completed ones skipped, the one task walk `is_task_giver` and xsquad's protection share
 
 ### xsquad.script - Squad Queries & Operations
 

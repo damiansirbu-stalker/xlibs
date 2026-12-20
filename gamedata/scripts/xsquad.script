@@ -1,6 +1,6 @@
 --- xsquad: Squad queries and operations (SIMBOARD interaction)
 
-local pairs, type, next, tostring = pairs, type, next, tostring
+local pairs, type, next, tostring, math_huge = pairs, type, next, tostring, math.huge
 local string_format, table_concat = string.format, table.concat
 local alife, alife_object = alife, alife_object
 local get_object_story_id, IsStalker = get_object_story_id, IsStalker
@@ -34,18 +34,11 @@ end
 -- True when the squad, its commander, or any member is an active task giver; the member scan protects PDA-Taskboard givers.
 -- @cost O(t) tasks for pass 1; pass 2 delegates to _has_giver_member when needed
 local function _is_task_giver(squad, squad_id, cmd_id)
-    if not task_manager then return false end
-    local tm = task_manager.get_task_manager()
-    if not tm or not tm.task_info then return false end
     local givers
-    for _, tsk in pairs(tm.task_info) do
-        if tsk.status == xconst.TASK_STATUS.FAIL or tsk.status == xconst.TASK_STATUS.COMPLETED then goto continue end
-        local gid = tsk.task_giver_id
-        if not gid then goto continue end
+    for gid in xcreature.iterate_task_givers() do
         if gid == squad_id or gid == cmd_id then return true end
         givers = givers or {}
         givers[gid] = true
-        ::continue::
     end
     if not givers then return false end
     return _has_giver_member(squad, givers)
@@ -183,6 +176,34 @@ local function _is_base_valid(squad, opts)
     if opts.exclude_at_smart_id and squad.smart_id == opts.exclude_at_smart_id then return false end
     if is_protected(squad, opts) then return false, nil, FLAG_PROTECTED end
     return true, faction
+end
+
+-- The pool walk of the three squad finders: a squad past the exclusions, base checks, factions and distance band goes to visit(squad, dist_sqr).
+-- A true return from visit stops it. Returns whether visit stopped it and the is_protected skip count; nil without a pool or a simulator.
+-- @cost O(n) squads in pool | per squad: 1 medium (sim:object) + 1 trivial (distance_to_sqr); is_protected adds up to 4 luabind on commander resolve
+local function _iterate_squads(pos, opts, visit)
+    local pool = opts.source or (SIMBOARD and SIMBOARD.squads)
+    if not pool then return nil end
+    local sim = alife()
+    if not sim then return nil end
+    local factions, exclude_squad_id, exclude_ids = opts.factions, opts.exclude_squad_id, opts.exclude_ids
+    local max_dist_sqr = opts.max_distance * opts.max_distance
+    local min_dist_sqr = (opts.min_distance or 0) ^ 2
+    local skipped_protected = 0
+    for squad_id in pairs(pool) do
+        if _is_excluded(squad_id, exclude_squad_id, exclude_ids) then goto continue end
+        local squad = sim:object(squad_id)
+        local ok, comm, skip_reason = _is_base_valid(squad, opts)
+        if not ok then
+            if skip_reason == FLAG_PROTECTED then skipped_protected = skipped_protected + 1 end
+            goto continue
+        end
+        if not _is_faction_match(comm, factions) then goto continue end
+        local dist_sqr = pos:distance_to_sqr(squad.position)
+        if dist_sqr <= max_dist_sqr and dist_sqr >= min_dist_sqr and visit(squad, dist_sqr) then return true, skipped_protected end
+        ::continue::
+    end
+    return false, skipped_protected
 end
 
 -- Resolve a squad commander's service role from xdata.npc_roles for diagnostics; multi-role picks the most specific (mechanic > medic > trader).
@@ -531,30 +552,10 @@ end
 --- @return table|nil Nearest matching squad
 function find_squad(pos, opts)
     if not xmath.check_pos(pos) or not opts or not opts.max_distance then return nil end
-    local pool = opts.source or (SIMBOARD and SIMBOARD.squads)
-    if not pool then return nil end
-
-    local sim = alife()
-    if not sim then return nil end
-
-    local factions, exclude_squad_id, exclude_ids = opts.factions, opts.exclude_squad_id, opts.exclude_ids
-    local max_dist_sqr = opts.max_distance * opts.max_distance
-    local min_dist_sqr = (opts.min_distance or 0) ^ 2
-
-    local best_squad, best_dist = nil, max_dist_sqr
-
-    for squad_id in pairs(pool) do
-        if _is_excluded(squad_id, exclude_squad_id, exclude_ids) then goto continue end
-        local squad = sim:object(squad_id)
-        local ok, comm = _is_base_valid(squad, opts)
-        if not ok or not _is_faction_match(comm, factions) then goto continue end
-        local dist_sqr = pos:distance_to_sqr(squad.position)
-        if dist_sqr <= best_dist and dist_sqr >= min_dist_sqr then
-            best_squad, best_dist = squad, dist_sqr
-        end
-        ::continue::
-    end
-
+    local best_squad, best_dist = nil, math_huge
+    _iterate_squads(pos, opts, function(squad, dist_sqr)
+        if dist_sqr <= best_dist then best_squad, best_dist = squad, dist_sqr end
+    end)
     return best_squad
 end
 
@@ -570,36 +571,12 @@ end
 --- @return number Count of candidates skipped by the is_protected filter
 function find_squads(pos, opts)
     if not xmath.check_pos(pos) or not opts or not opts.max_distance then return {} end
-    local pool = opts.source or (SIMBOARD and SIMBOARD.squads)
-    if not pool then return {} end
-
-    local sim = alife()
-    if not sim then return {} end
-
-    local factions, exclude_squad_id, exclude_ids = opts.factions, opts.exclude_squad_id, opts.exclude_ids
-    local max_dist_sqr = opts.max_distance * opts.max_distance
-    local min_dist_sqr = (opts.min_distance or 0) ^ 2
-    local max_count = opts.max_count or DEFAULT_MAX_SQUADS
-
     local candidates = {}
-    local skipped_protected = 0
-
-    for squad_id in pairs(pool) do
-        if _is_excluded(squad_id, exclude_squad_id, exclude_ids) then goto continue end
-        local squad = sim:object(squad_id)
-        local ok, comm, skip_reason = _is_base_valid(squad, opts)
-        if not ok then
-            if skip_reason == FLAG_PROTECTED then skipped_protected = skipped_protected + 1 end
-            goto continue
-        end
-        if not _is_faction_match(comm, factions) then goto continue end
-        local dist_sqr = pos:distance_to_sqr(squad.position)
-        if dist_sqr <= max_dist_sqr and dist_sqr >= min_dist_sqr then
-            candidates[#candidates + 1] = squad
-        end
-        ::continue::
-    end
-
+    local walked, skipped_protected = _iterate_squads(pos, opts, function(squad)
+        candidates[#candidates + 1] = squad
+    end)
+    if walked == nil then return {} end
+    local max_count = opts.max_count or DEFAULT_MAX_SQUADS
     if #candidates == 0 then return candidates, skipped_protected end
     local _, take = xmath.select_n(candidates, max_count)
     local result = {}
@@ -618,30 +595,10 @@ end
 --- @return boolean True on first matching squad, false after walking pool
 function has_squad(pos, opts)
     if not xmath.check_pos(pos) or not opts or not opts.max_distance then return false end
-    local pool = opts.source or (SIMBOARD and SIMBOARD.squads)
-    if not pool then return false end
-
-    local sim = alife()
-    if not sim then return false end
-
-    local factions, exclude_squad_id, exclude_ids = opts.factions, opts.exclude_squad_id, opts.exclude_ids
-    local max_dist_sqr = opts.max_distance * opts.max_distance
-    local min_dist_sqr = (opts.min_distance or 0) ^ 2
     local match = opts.match
-
-    for squad_id in pairs(pool) do
-        if _is_excluded(squad_id, exclude_squad_id, exclude_ids) then goto continue end
-        local squad = sim:object(squad_id)
-        local ok, comm = _is_base_valid(squad, opts)
-        if not ok or not _is_faction_match(comm, factions) then goto continue end
-        local dist_sqr = pos:distance_to_sqr(squad.position)
-        if dist_sqr <= max_dist_sqr and dist_sqr >= min_dist_sqr then
-            if not match or match(squad) then return true end
-        end
-        ::continue::
-    end
-
-    return false
+    return _iterate_squads(pos, opts, function(squad)
+        return not match or match(squad)
+    end) == true
 end
 
 

@@ -145,6 +145,30 @@ local function _resolve_npc_species(se_npc)
     return species
 end
 
+-- The server object of an entity that can be a mutant, or nil: a stalker or a member of another faction is rejected by its player_id with no bridge call.
+-- @cost O(1) | get_se's reads, 0 luabind of its own
+local function _get_mutant_candidate(input)
+    local se = xobject.get_se(input)
+    if not se then return nil end
+    local pid = se.player_id
+    if pid and not _is_monster_faction[pid] then return nil end
+    return se
+end
+
+-- The server object whose section names the mutant: a squad's commander, else the entity itself; nil for a squad without a commander.
+-- @cost O(1) | 1 luabind trivial (clsid); a squad adds commander_id and the commander's get_se
+local function _get_mutant_npc_se(se)
+    if se:clsid() ~= clsid.online_offline_group_s then return se end
+    local cmd_id = se:commander_id()
+    if not cmd_id or cmd_id == INVALID_ENTITY_ID then return nil end
+    return xobject.get_se(cmd_id)
+end
+
+-- True when a task names a giver and is neither failed nor completed.
+local function _is_live_giver(tsk)
+    return tsk.task_giver_id ~= nil and tsk.status ~= xconst.TASK_STATUS.FAIL and tsk.status ~= xconst.TASK_STATUS.COMPLETED
+end
+
 -- Resolve a mutant display name, handling compound names (psy_dog) by checking part pairs against the MUTANT_NAMES hash.
 local function _get_display_name(section)
     local lower = section:lower()
@@ -275,23 +299,12 @@ local _squad_species_cache = setmetatable({}, { __mode = "k" })
 --- @param input number|userdata Entity ID or object
 --- @return string|nil Species name ("bloodsucker", "dog", "lurker", etc.)
 function get_mutant_species(input)
-    local se = xobject.get_se(input)
+    local se = _get_mutant_candidate(input)
     if not se then return nil end
-    local pid = se.player_id
-    if pid and not _is_monster_faction[pid] then return nil end
     local cached = _squad_species_cache[se]
     if cached ~= nil then return cached or nil end
-    local cls = se:clsid()
-    local species
-    if cls == clsid.online_offline_group_s then
-        local cmd_id = se:commander_id()
-        if cmd_id and cmd_id ~= INVALID_ENTITY_ID then
-            local cmd = xobject.get_se(cmd_id)
-            if cmd then species = _resolve_npc_species(cmd) end
-        end
-    else
-        species = _resolve_npc_species(se)
-    end
+    local npc_se = _get_mutant_npc_se(se)
+    local species = npc_se and _resolve_npc_species(npc_se)
     if species then _squad_species_cache[se] = species end
     return species
 end
@@ -304,21 +317,11 @@ end
 --- @param input number|userdata Entity ID or object
 --- @return string|nil Variant section name
 function get_mutant_variant(input)
-    local se = xobject.get_se(input)
+    local se = _get_mutant_candidate(input)
     if not se then return nil end
-    local pid = se.player_id
-    if pid and not _is_monster_faction[pid] then return nil end
-    local cls = se:clsid()
-    if cls == clsid.online_offline_group_s then
-        local cmd_id = se:commander_id()
-        if not cmd_id or cmd_id == INVALID_ENTITY_ID then return nil end
-        local cmd = xobject.get_se(cmd_id)
-        if not cmd then return nil end
-        if not _resolve_npc_species(cmd) then return nil end
-        return cmd:section_name()
-    end
-    if not _resolve_npc_species(se) then return nil end
-    return se:section_name()
+    local npc_se = _get_mutant_npc_se(se)
+    if not (npc_se and _resolve_npc_species(npc_se)) then return nil end
+    return npc_se:section_name()
 end
 
 --- Get the faction community from an entity: get_squad_community for squads, alife_character_community for NPCs.
@@ -358,12 +361,8 @@ end
 --- @return string|nil "enemy" | "neutral" | "friend", or nil
 function get_actor_relation(obj)
     local actor = db.actor
-    if not (obj and actor and obj.relation and obj.alive) then return nil end
-    if not (obj:alive() and actor:alive()) then return nil end
-    local rel = obj:relation(actor)
-    if rel >= game_object.enemy then return xconst.RELATION.ENEMY end
-    if rel <= game_object.friend then return xconst.RELATION.FRIEND end
-    return xconst.RELATION.NEUTRAL
+    if not actor then return nil end
+    return relation(obj, actor)
 end
 
 --- True if an online object is an enemy of the actor (per-NPC relation, not community). See get_actor_relation.
@@ -397,7 +396,7 @@ end
 --- @param b game_object online target object
 --- @return string|nil "enemy" | "neutral" | "friend", or nil
 function relation(a, b)
-    if not (a and b and a.relation and b.alive) then return nil end
+    if not (a and b and a.relation and a.alive and b.alive) then return nil end
     if not (a:alive() and b:alive()) then return nil end
     local rel = a:relation(b)
     if rel >= game_object.enemy then return xconst.RELATION.ENEMY end
@@ -695,20 +694,31 @@ end
 --- @return boolean True if NPC is referenced by an active task
 function is_task_giver(obj)
     if not obj then return false end
-    if not task_manager then return false end
-    local tm = task_manager.get_task_manager()
-    if not tm or not tm.task_info then return false end
     local npc_id = obj:id()
     local squad = get_object_squad(obj)
     local squad_id = squad and squad.id
-    for _, tsk in pairs(tm.task_info) do
-        if tsk.status == xconst.TASK_STATUS.FAIL or tsk.status == xconst.TASK_STATUS.COMPLETED then goto continue end
-        local gid = tsk.task_giver_id
-        if not gid then goto continue end
+    for gid in iterate_task_givers() do
         if gid == npc_id or gid == squad_id then return true end
-        ::continue::
     end
     return false
+end
+
+--- Iterator over the giver ids of the live tasks, failed and completed ones skipped; it yields nothing without a task manager.
+--- @safety SAFE - task_manager nil-guarded
+--- @cost O(t) tasks over the walk | 0 luabind (pure Lua table walk)
+--- @src anomaly/axr_task_manager.script(793)
+--- @return function iterator yielding a giver id per step
+function iterate_task_givers()
+    local tm = task_manager and task_manager.get_task_manager()
+    local info = tm and tm.task_info
+    local key
+    return function()
+        if not info then return nil end
+        local tsk
+        key, tsk = next(info, key)
+        while key ~= nil and not _is_live_giver(tsk) do key, tsk = next(info, key) end
+        return key ~= nil and tsk.task_giver_id or nil
+    end
 end
 
 -- u16 bone sentinel; obj:get_bone_id returns it when the skeleton lacks the bone.

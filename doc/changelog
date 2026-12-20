@@ -11,6 +11,7 @@
       It changes only those steps, so another mod's edit of the same animation stays.
 
   xcreature
+    - Added iterate_task_givers. It walks the givers of the tasks still running, so a mod checking whether a stalker hands out a task reads the same list xlibs protects squads by.
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
 
