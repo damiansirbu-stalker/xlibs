@@ -115,7 +115,7 @@ end
 
 --- Cast one ray against the level's collision set: the distance, normal and object of the first hit within range, or nil.
 --- A hit at or under 1 mm counts as none, so a ray starting on a surface never hits that surface.
---- @src xray/xrGame/level_script.cpp(3207-3222) CRayPick binding, xray/xrGame/raypick.cpp:48-57 get_normal, xray/xrCDB/xr_collide_defs.h:72-76 flags
+--- @src xray/xrGame/level_script.cpp(3497-3511) CRayPick binding, xray/xrGame/raypick.cpp:48-57 get_normal, xray/xrCDB/xr_collide_defs.h:72-76 flags
 --- @scope global - reads the loaded collision DB; the level must be online
 --- @safety SAFE - nil on a miss
 --- @cost O(1) | 6 luabind (4 setters + query + get_distance), 2 more on a hit, 1 on exes without get_normal

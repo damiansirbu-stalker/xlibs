@@ -6,9 +6,6 @@
     - Added hub_smarts, the smarts where a trader, medic or mechanic works, each taken from the game data: a registered service NPC, a config job or the trader's profile.
     - Added points, named places in the world. Each point has a level, a position and a radius.
 
-  xsound
-    - Added register_producer and find_producer. A mod registers how it plays its own sounds, and a tool such as SoundTool plays them the same way.
-
   xcreature
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
@@ -31,6 +28,7 @@
   xlibs
     - Removed find_update, which no mod called.
     - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
+    - Changed run_update_check to take an opts table. A check that asks even when this launch already did passes { force = true }.
 
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
@@ -41,6 +39,9 @@
       A profile from get_meta holds base_volume, min_distance and max_distance in place of bv, mn and mx. A channel record lists its files under sounds, not pool.
       compute_spawn_dist and compute_spawn_pos are compute_sound_dist and compute_sound_pos, and get_ambient_state is get_curr_ambient.
     - Added an optional underground flag to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
+    - Added register_producer and find_producer. A mod registers how it plays its own sounds, and a tool such as SoundTool plays them the same way.
+      find_producer returns the producer's name as a second value and leaves the table the mod returned untouched.
+    - Fixed load_meta raising on a row whose key is not a string. It skips that row.
 
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
@@ -48,6 +49,7 @@
       get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.
       The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
       Of the modded exes only 2026.11.09-pre-mt carries X-Ray's fix, and every other one, 2026.11.27 included, can crash.
+    - Fixed get_equipped_ids writing an error to the log when given the player. It reads the held item and chosen gun of NPC stalkers only.
 
   xcombat
     - Changed WEAPON_RANGES to three distances per weapon kind, min, optimal and effective, in place of min and max. get_range_band reads effective.
@@ -71,6 +73,7 @@
   xfs
     - Changed read_bytes to read the whole file when given no count, so a tool can compare two files byte for byte.
     - Added register_mount. A folder under a mount gets its own mount, and update_index rescans that folder alone, in well under a millisecond instead of half a second for the whole sounds folder. It returns false on an exe older than the FS_Path fix.
+    - Fixed the disk calls raising when kernel32 cannot be bound. They return their empty results instead, as xnet does without winhttp.
 
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks

@@ -154,6 +154,7 @@ function get_version()
 end
 
 --- @return table the xlibs manifest { name, version, moddb }, the same shape a mod's MANIFEST has, for the update check.
+--- @safety SAFE - returns the module-local table
 --- @cost O(1)
 function get_manifest()
     return XLIBS_MANIFEST
@@ -176,18 +177,19 @@ function is_compatible(required)
 end
 
 --- Determine whether a newer release of one mod exists: one GitHub request, stored in the mod's own <name>_update.txt.
---- A save load runs it once per launch within the load's shared 5 s budget; force (the button) always asks, within its own 5 s.
+--- A save load runs it once per launch within the load's shared 5 s budget; opts.force (the button) always asks, within its own 5 s.
 --- @src xray/xrGame/level_script.cpp:3356 (game.translate_string), xlibs/xnet.script run_request (GET /repos/{owner}/{repo}/releases/latest)
 --- @safety SAFE - xnet contains every network failure; a failure comes back as the message text.
 --- @cost 1 blocking HTTPS request (about 0.5 s measured; at most the time left in the budget) + 2 small file reads + 1 to 2 writes | 0 when skipped
 --- @param manifest table { name, version, moddb } - a manifest without moddb is never checked
---- @param force boolean|nil true to ask even when this launch already did
+--- @param opts table|nil { force = true to ask even when this launch already did }
 --- @return string|nil the result for the player, nil for a mod with no moddb page
 --- @return string|nil the outcome for a trace: checked, same_launch, offline or no_network
 --- @return number|nil the HTTP status when it asked GitHub
 --- @return string|nil the failure's string id
-function run_update_check(manifest, force)
+function run_update_check(manifest, opts)
     if not (manifest and manifest.name and manifest.version and manifest.moddb) then return nil end
+    local force = opts and opts.force
     if not (xnet and xnet.is_ready and xnet.is_ready()) then
         return _format_text(ST_FAILED, game.translate_string(ST_NO_NETWORK)), OUTCOME_NO_NETWORK, nil, ST_NO_NETWORK
     end
@@ -211,12 +213,13 @@ end
 --- The Check for update button of a mod: run its check now, close MCM, then show the answer on the menu's message line and as a tip in game.
 --- MCM hides the main menu that owns the message line while it is open, so the answer shows once MCM closes, as the xmcm reset does.
 --- @src anomaly/ui_mcm.script:1435 (functor_ui passes the UI_MCM instance), xlibs/xmcm.script reset (SetMsg, On_Cancel, show_tip)
+--- @safety SAFE - nil-guarded gui and its methods; returns nothing when the check has no message
 --- @cost 1 blocking HTTPS request within a 5 s budget, through run_update_check
 --- @param manifest table the mod's MANIFEST
 --- @param gui userdata|nil the UI_MCM instance the button passes
 --- @return string|nil, string|nil, number|nil, string|nil what run_update_check returned, for the caller's trace
 function show_update_check(manifest, gui)
-    local msg, outcome, code, reason = run_update_check(manifest, true)
+    local msg, outcome, code, reason = run_update_check(manifest, { force = true })
     if not msg then return end
     if gui and gui.owner and gui.owner.SetMsg then gui.owner:SetMsg(msg, TIP_MS / 1000) end
     if gui and gui.On_Cancel then gui:On_Cancel() end

@@ -819,10 +819,10 @@ function xcombat.get_cover_state(npc)
 end
 
 --- Stop xray's sudden attack on a stalker: write the combat planner's UseSuddenness false, so the planner takes its normal chain on its next update.
---- xray sets the flag at every start of the combat planner and asks nobody, and while it is on sudden_attack is the only open action.
+--- A fresh planner start (not a load) sets it true, then to whether the enemy does not see him, and false when his agent manager has combat members.
 --- @safety SAFE - nil-guarded end to end; false when there is no initialized manager, combat planner or current combat action to write through
---- @cost O(1) | 7 luabind trivial (manager, initialized, action, cast_planner, initialized, current_action, 1 stored property write)
---- @src xray/stalker_combat_planner.cpp:151,171-185 (set at initialize), :503 (the action needing it), xray/stalker_combat_actions.cpp:1388 (xray's clear)
+--- @cost O(1) | 8 luabind trivial (manager, initialized, action, cast_planner, initialized, current_action, storage field, 1 stored property write)
+--- @src xray/stalker_combat_planner.cpp:145-151,171-176,183-184 (initialize), :503 (sudden_attack needs it), xray/stalker_combat_actions.cpp:1388 (a clear)
 --- @src xray/action_base_script.cpp:22 (an action's storage is the planner's own; the planner's field hands Lua a copy), xray/property_storage_script.cpp:21
 --- @param npc game_object stalker
 --- @return boolean true when the flag was written
@@ -1495,11 +1495,7 @@ end
 --- @param fn function subscriber fn(npc, from_op, to_op, flags)
 --- @return boolean true when registered on the engine callback, false when this exe has no veto seam
 function xcombat.on_action_switch(fn)
-    if type(fn) ~= "function" then return false end
-    if callbacks_gameobject == nil then return false end
-    if type(rawget(_G, "CAI_Stalker__AllowCombatActionSwitch")) ~= "function" then return false end
-    RegisterScriptCallback("npc_on_combat_action_switch", fn)
-    return true
+    return _register_forwarded(fn, "CAI_Stalker__AllowCombatActionSwitch", "npc_on_combat_action_switch")
 end
 
 --- Register fn on the combat body-state ask (npc_on_combat_set_body_state): fn(npc, world_operator, body_state, flags), flags.body_state the answer.
@@ -1510,11 +1506,7 @@ end
 --- @param fn function subscriber fn(npc, world_operator, body_state, flags)
 --- @return boolean true when registered on the engine callback, false when this exe never asks
 function xcombat.on_combat_body_state(fn)
-    if type(fn) ~= "function" then return false end
-    if callbacks_gameobject == nil then return false end
-    if type(rawget(_G, "CAI_Stalker__CombatSetBodyState")) ~= "function" then return false end
-    RegisterScriptCallback("npc_on_combat_set_body_state", fn)
-    return true
+    return _register_forwarded(fn, "CAI_Stalker__CombatSetBodyState", "npc_on_combat_set_body_state")
 end
 
 --- Register fn on the best-cover re-pick veto (npc_on_best_cover_repick); set flags.allow = false to keep the NPC's current cover.
@@ -1525,11 +1517,7 @@ end
 --- @param fn function subscriber fn(npc, flags)
 --- @return boolean true when registered on the engine callback, false when this exe has no veto seam
 function xcombat.on_cover_repick(fn)
-    if type(fn) ~= "function" then return false end
-    if callbacks_gameobject == nil then return false end
-    if type(rawget(_G, "CAI_Stalker__AllowCoverRepick")) ~= "function" then return false end
-    RegisterScriptCallback("npc_on_best_cover_repick", fn)
-    return true
+    return _register_forwarded(fn, "CAI_Stalker__AllowCoverRepick", "npc_on_best_cover_repick")
 end
 
 --- Register fn on the cover-band minimum ask (npc_on_get_min_combat_dist): fn(npc, base_min, flags) writing flags.ret_value.

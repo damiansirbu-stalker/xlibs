@@ -210,6 +210,7 @@ local function _run_winhttp(handles, req)
 end
 
 --- @return boolean whether ffi and winhttp.dll are available, so a request can run.
+--- @safety SAFE - a failed bind leaves xnet inert and reads false
 --- @cost 0 after the first call | first call: 2 cdef + 2 library loads
 function is_ready()
     return _get_winhttp() ~= nil

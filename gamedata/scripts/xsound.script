@@ -484,13 +484,14 @@ end
 
 --- Load a mod's generated per-sound profile table into the shared registry, once at load.
 --- Keys normalize on the way in; a later load overwrites a shared key (mods use disjoint path namespaces).
---- @safety SAFE - no-op on a nil or non-table arg
+--- @safety SAFE - no-op on a nil or non-table arg, and a row with a non-string key is skipped
 --- @cost O(n_rows) once | 0 luabind
 --- @param rows table Map of sound path to its profile table
 function load_meta(rows)
     if type(rows) ~= "table" then return end
     for path, profile in pairs(rows) do
-        _meta[format_key(path)] = profile
+        local key = format_key(path)
+        if key then _meta[key] = profile end
     end
 end
 
@@ -517,16 +518,17 @@ function register_producer(name, find)
     _producers[#_producers + 1] = { name = name, find = find }
 end
 
---- The first registered producer that plays a key, with its `name` set, or nil.
+--- The first registered producer that plays a key and the name it registered under, or nil; the mod's table is returned untouched.
 --- @safety SAFE  @cost O(n_producers) | 0 luabind
 --- @param path string A sound path in any form
---- @return table|nil { name, label, settings, play } or nil
+--- @return table|nil { label, settings, play } or nil
+--- @return string|nil The producer's registered name
 function find_producer(path)
     local key = format_key(path)
     if not key then return nil end
     for i = 1, #_producers do
         local found = _producers[i].find(key)
-        if found then found.name = _producers[i].name; return found end
+        if found then return found, _producers[i].name end
     end
     return nil
 end
@@ -605,7 +607,7 @@ end
 --- The sound dist vanilla's Lua channel loop rolls: the band's middle as the low end above ground, its min underground, halved.
 --- A min over the max clamps to the max, so a bad config never raises math.random's empty interval.
 --- @src anomaly/sound_ambient.script:127-129
---- @safety SAFE  @cost O(1) | 1 luabind (GetEvent), 0 with is_underground given
+--- @safety SAFE  @cost O(1) | 0 luabind (GetEvent is a Lua table read)
 --- @param min_dist number The channel's min_distance
 --- @param max_dist number The channel's max_distance
 --- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's
@@ -636,7 +638,7 @@ end
 --- The volume vanilla's Lua channel loop gives a channel's play now, the indoor table times the ambient slider.
 --- Under cover or underground an indoor channel plays at 1 and another at 0.3, in the open at 0 and 1; the caller passes the slider and keeps its cache.
 --- @src anomaly/sound_ambient.script:147-165
---- @safety SAFE  @cost O(1) | 2 luabind (GetEvent)
+--- @safety SAFE  @cost O(1) | 0 luabind (GetEvent is a Lua table read)
 --- @param channel table A channel record from get_channel_index, or any table with indoor
 --- @param ambient_volume number The sound/environment/ambient_volume option
 --- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's; the actor's cover counts on a surface level

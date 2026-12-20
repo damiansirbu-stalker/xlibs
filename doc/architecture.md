@@ -291,7 +291,8 @@ local npc = xobject.get_go(npc_id)  -online game object or nil
 - `is_story(se_obj)` - True when the entity carries a story id (pure Lua STORY_PAIRS lookup, 0 luabind)
 - `get_id_tier()` - The tier of the alife object count and the count, read fresh: `ID_TIER.NORMAL` below 50000, `PRESSURE` from 50000, `CRITICAL` from 58000.
   The count is `alife():object_count()`, the registry size in O(1) (`alife_simulator_script.cpp`, bound on both engine lines). nil on an exe without the bind, so a consumer goes inert there.
-  50000 is the spawn ceiling of both test drivers, and 58000 leaves 6000 below the modded exes' 64000 `alife_on_limit` warning and the 65535 id cap. Consumers: AlifeGuard (Inventory Guard, Offline cleaner).
+  50000 is the pressure floor the consumers share, and 58000 leaves 6000 below the modded exes' 64000 `alife_on_limit` warning and the 65535 id cap.
+  Consumers: AlifeGuard (Inventory Guard, Offline cleaner), AlifeBalance (squad refill stops from the pressure tier).
 
 Inventory-domain methods (item categorization, slot accessors, item lifecycle, ammo config) live in `xinventory.script` per the boundary.
 xobject covers generic game_object lookup. xinventory covers item-as-inventory-thing semantics.
@@ -352,7 +353,7 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 
 **NPC slot accessors**:
 - `get_equipped_knife(npc)`, `get_equipped_pistol(npc)`, `get_equipped_rifle(npc)`, `get_equipped_grenade(npc)`, `get_equipped_outfit(npc)`, `get_equipped_helmet(npc)`
-- `get_equipped_ids(npc)` - set of item ids across slots 1..LAST_MAIN_SLOT, plus a stalker's `active_item()` and `best_weapon()`.
+- `get_equipped_ids(npc)` - set of item ids across slots 1..LAST_MAIN_SLOT, plus an NPC stalker's `active_item()` and `best_weapon()`. The actor is skipped, since `best_weapon()` logs an error on him (`script_game_object2.cpp:95-103`).
   The chosen gun can sit in the bag, and an exe without commit 25c89953c (of the releases only 2026.11.09-pre-mt has it) keeps `m_best_item_to_kill` after that gun is released (`ai_stalker_fire.cpp:470-476`), so his next `best_weapon()` can read a freed object and crash.
 - `get_category_opts(npc)` - canonical opts builder: `{ equipped_ids, equipped_pistol, equipped_rifle, equipped_pistol_sec, equipped_rifle_sec, npc_id }` for `get_category`.
   The two gun objects feed the attachment fit check. Opts is a snapshot: build it, use it in the same Lua call, drop it.
@@ -587,14 +588,14 @@ Vanilla's Lua channel loop (`sound_ambient.script:119-165`) keeps its math insid
 Both read the current level's underground flag unless the caller passes the flag of the level that plays the channel, as a tool does for a channel of another level.
 `get_channel_index()` walks `environment\sound_channels.ltx` once per Lua state, the root the engine opens, so the includes merge and a DLTX overlay applies (`dltx.md`, the root-file rule).
 It holds `channels[name]` (`sounds` as listed, `ambient\no_sound` kept as vanilla picks it, `min_dist`, `max_dist`, height, indoor, periods, with defaults for a missing key) and `owners[key]`, the channels that list each file.
-`read_active_channels(level, state)` is the channel list vanilla's loop rotates, repeats and undefined names dropped. A per-hour cache stays with the caller.
+`read_active_channels(level_name, ambient)` is the channel list vanilla's loop rotates, repeats and undefined names dropped. A per-hour cache stays with the caller.
 `format_play_detail(path, dist, volume, floor)` is the shared trace tail, distance, delivered dB, verdict and profile, and the floor is the caller's.
 `parse_ogg_comment(bytes)` reads the comment header's first comment, versions 0x0001 to 0x0003, from `xfs.read_bytes`. A sound's falloff is never read from a `sound_object`.
 
 Sound metadata is a write-once registry feeding a pure loudness model.
 A mod's build emits a table of per-sound measured facts, and the mod loads it once with `load_meta(rows)` (path -> `{ lufs, crest, peak, base_volume, min_distance, max_distance }`, keys lowercase with backslashes, no .ogg).
 Any consumer reads a profile with `get_meta(path)`, a plain table lookup that makes no bridge call.
-A mod that plays its own sounds registers a producer with `register_producer(name, find)`, and a tool asks `find_producer(path)` for the mod's label, settings and play, so it replays a file the way that mod plays it without calling the mod.
+A mod that plays its own sounds registers a producer with `register_producer(name, find)`, and a tool asks `find_producer(path)` for the mod's label, settings and play, with the registered name as a second value, so it replays a file the way that mod plays it without calling the mod.
 `compute_delivered_loudness(profile, dist, volume)` returns the delivered dB of one play at a 3D distance (nil = at-ear) and a script volume (nil = 1.0).
 The model is the xray gain chain at effects slider 1.0, read from `SoundRender_Emitter_FSM.cpp` and `SoundRender_TargetA.cpp`.
 It multiplies base_volume by the band fade capped at the script volume and clamps the product at 1.0.
@@ -785,7 +786,8 @@ The single sanctioned filesystem home. Consumers call xfs for file io, so the fs
 - `register_mount(mount, parent, rel)` - A folder under a mount gets its own mount, so `update_index` rescans that folder alone, false on an exe without `FS_Path` (PR #880)
 - `read_disk_entries(path)` / `read_drives()` / `is_file(path)` / `is_folder(path)` / `create_folder(path)` / `clone_file(src, dest)` - Real folders and files on disk through kernel32 over LuaJIT ffi.
 - `format_dir(path)` / `get_parent_dir(dir)` - A folder path with backslashes and one trailing backslash, and its parent, `""` above a drive root.
-  The declarations carry `xfs_*` names through `__asm__`, and no other mod's ffi.cdef can clash with them. lfs.dir is never used, because it keeps the Win64 find handle in a 32-bit long, and on an exe without the fix the first call stops the calling script.
+  The declarations carry `xfs_*` names through `__asm__`, and no other mod's ffi.cdef can clash with them. The declare and load run in one pcall, as xnet binds, so a failed bind leaves xfs without kernel32.
+  lfs.dir is never used, because it keeps the Win64 find handle in a 32-bit long, and on an exe without the fix the first call stops the calling script.
 
 ### xnet.script - HTTP
 
@@ -856,8 +858,8 @@ Static tables keyed by section or smart name, read at call time.
 
 - `get_version()` - Version string (e.g. "1.2.3")
 - `is_compatible(required)` - Semver check: same major, actual >= required
-- `run_update_check(manifest, force)` - Whether a newer release of one mod exists: one GitHub request (`damiansirbu-stalker/<name>`), stored. Returns the message for the player
-- `show_update_check(manifest, gui)` - The Check for update button: runs the check with `force`, closes MCM, and shows the answer on the menu's message line and as a tip in game
+- `run_update_check(manifest, opts)` - Whether a newer release of one mod exists: one GitHub request (`damiansirbu-stalker/<name>`), stored, and `opts.force` asks even when this launch already did. Returns the message for the player
+- `show_update_check(manifest, gui)` - The Check for update button: runs the check with `opts.force`, closes MCM, and shows the answer on the menu's message line and as a tip in game
 - `get_manifest()` - The xlibs manifest, which lets xlibs check itself like a mod
 - `show_update_news()` - The day's PDA message listing every mod with a newer release, posted once a day
 - `get_update_status(manifest)` - The text and state (newer, current, offline, unchecked) of a mod's stored check, for the update line in its MCM. It never makes a request
@@ -903,7 +905,7 @@ The one home for the aliases Damian ordered (`stalker-code.md`, Compatibility 10
 - **Time slicing**: spread O(n) iteration across frames via `AddUniqueCall` + step index. Deferred compaction between passes.
 - **Dormant start function**: when an xlibs feature needs a hook on a vanilla function or a callback, xlibs ships a `start_*` function and never installs the hook itself.
   The function installs the hook through `xevent.register_hook`, which refuses a second wrap. Any number of consumers can call it.
-  Each mod that uses the feature calls it from the mod's `on_game_start`. `xpda.start_news_hook`, `xcreature.start_trader_hook` and `xlog.start_flush_hook` are the models.
+  Each mod that uses the feature calls it from the mod's `on_game_start`. `xpda.start_news_hook` and `xcreature.start_trader_hook` are the models.
   A wrapper installed in an xlibs `on_game_start` breaks the Passive library invariant, and every player of every mod pays for it.
 
 ---

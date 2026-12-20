@@ -314,6 +314,11 @@ end
 
 --- Take the level and the flush threshold from a mod's options through its getter, which keeps xlog free of MCM.
 --- The level comes from getter(level_key), kept when nil, and every line flushes while getter(flush_key) is on.
+--- @safety SAFE - pure Lua; a nil level keeps the current one
+--- @cost O(1) | 0 luabind here, plus 2 calls of the caller's getter
+--- @param getter function key -> option value, the mod's own options reader
+--- @param level_key string The option key of the log level
+--- @param flush_key string The option key of the flush-every-line toggle
 --- @return number The level now in force
 function Logger:apply_options(getter, level_key, flush_key)
     local level = getter(level_key)

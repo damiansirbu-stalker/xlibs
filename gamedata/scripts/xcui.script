@@ -91,7 +91,7 @@ end
 
 --- Put a line at the top of a bounded list, clipped to width, and drop what falls past count.
 --- @safety SAFE - pure table work.
---- @cost O(1) | 0 luabind
+--- @cost O(count) | 0 luabind (the insert at the front shifts every kept line)
 --- @param lines table The lines, newest first; changed in place
 --- @param text string The new line
 --- @param count number How many lines the list keeps

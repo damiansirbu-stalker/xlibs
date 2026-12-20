@@ -42,7 +42,7 @@ end
 --- @scope global - reads the loaded collision DB via ray_pick; level must be online
 --- @safety SAFE - returns nil when nothing is hit (off-navmesh, offline level, void)
 --- @cost O(1) | one xlevel.find_ray_hit
---- @src xray/xrGame/level_script.cpp(2643-2653) CRayPick binding
+--- @src xray/xrGame/level_script.cpp(3497-3511) CRayPick binding
 --- @param pos vector Position to drop a ray from (its y is the ceiling of the search)
 --- @param opts table|nil { up (start height above pos, default 1.5), depth (search below, default 5), flags (default Statics) }
 --- @return table|nil { pos = surface point, normal = surface normal, object = hit game object or nil }
@@ -62,7 +62,7 @@ end
 --- @scope global - reads the loaded collision DB; level must be online
 --- @safety SAFE - nil-guarded; degenerate (zero) edges are skipped
 --- @cost O(1) | up to 48 xlevel.find_ray_hit (24 edges x 2 directions), early-out on the first contact
---- @src xray/xrGame/level_script.cpp(2643-2653) CRayPick
+--- @src xray/xrGame/level_script.cpp(3497-3511) CRayPick
 --- @param pos vector Ground point the box rests on
 --- @param dims table|nil { w, l, h } box size in meters (default 0.5 each)
 --- @param opts table|nil { flags = collision set (default all) }
@@ -100,7 +100,7 @@ end
 --- @scope global - spawns a server entity; requires the level online for the ground/clear rays
 --- @safety SAFE - returns nil (never crashes) when there is no ground, the spot is blocked, or spawn fails
 --- @cost O(1) | find_ground + is_clear (<=49 casts) + alife_create
---- @src xray/xrGame/level_script.cpp(2643-2653), anomaly/dynamic_objects.ltx physic sections
+--- @src xray/xrGame/level_script.cpp(3497-3511), anomaly/dynamic_objects.ltx physic sections
 --- @param section string A dynamic_objects physic section (e.g. "box_1a")
 --- @param pos vector Rough target position (its ground is resolved by a down-ray)
 --- @param opts table|nil { dims = clearance box {w,l,h}, no_clear (skip occupancy), ground = false (spawn as-is), lvid/gvid, up/depth/flags (find_ground) }

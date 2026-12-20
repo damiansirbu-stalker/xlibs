@@ -6,7 +6,7 @@ local level = level
 --- Tiers of the alife object count against the 65535 id cap, read by get_id_tier.
 ID_TIER = { NORMAL = "normal", PRESSURE = "pressure", CRITICAL = "critical" }
 
--- 50000 is the test drivers' spawn ceiling; 58000 leaves 6000 below the modded exes' 64000 alife_on_limit warning.
+-- 50000 is the pressure floor the consumers share; 58000 leaves 6000 below the modded exes' 64000 alife_on_limit warning.
 local ID_PRESSURE_COUNT = 50000
 local ID_CRITICAL_COUNT = 58000
 
@@ -79,7 +79,7 @@ end
 --- nil on an exe without alife():object_count, so a caller goes inert there.
 --- @safety SAFE - nil when alife is absent or the exe lacks the bind
 --- @cost O(1) | 2 luabind trivial (alife, object_count: registry size)
---- @src xray/xrGame/alife_simulator_script.cpp(610-613,722 dev-mt; 599-602,711 dev)
+--- @src xray/xrGame/alife_simulator_script.cpp(627-630,741)
 --- @return string|nil ID_TIER value
 --- @return number|nil Object count
 function get_id_tier()
