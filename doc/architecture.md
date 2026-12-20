@@ -525,6 +525,24 @@ Section metadata (LTX squad_descr):
 Diagnostic:
 - `format_smarts(level_id)` - Per-smart faction + service role inventory (filtered by level when given)
 
+Live smarts: a real smart terrain a mod places at a point of `xdata.points` (a level, a position and a radius), only as a place to send squads and for the jobs it gives them.
+It is created from vanilla's `[smart_terrain]` section with no cfg file. Four vanilla methods then need a decorator, which the calling mod installs (Invariants, passive library):
+- `se_smart_terrain.on_register` calls `init_live_smart(smart)`, then the original. A fresh create runs no `read_params` (only `se_smart_terrain:STATE_Read` calls it).
+  The settings come from the values create_live_smart left pending, and the id is recorded.
+- `se_smart_terrain.read_params` calls `try_apply_live_params(smart)` and skips the original on true.
+  It serves a load and the copy the client reads each time the smart comes online (`Level_network_spawn.cpp`, `CLevel::cl_Process_Spawn`).
+- `gulag_general.load_job` calls `add_live_job(smart, original)`, then the original. The point job stands a man on the point, facing the look point.
+  It is a beh section in gulag_general's in-memory `beh_ini`, and it is written again before every job build.
+- `se_smart_terrain.update` calls `update_live_smart(smart, original)`. It restores `smart_terrain.nearest_to_actor_smart` after a live smart took it.
+  Vanilla reads that value for the player's cover from simulation targeting (`se_actor:sim_available`), the guides' travel dialogs and Warfare.
+The calling mod also registers `save_live_smarts` and `load_live_smarts`, which keep the ids only, and `unregister_live_smart`.
+`load_state` runs before any object's `STATE_Read` (`alife_storage_manager.cpp`, `CALifeStorageManager::load`).
+- `create_live_smart(point_name, opts)` - Create one through `alife():create_on_level`, which takes both vertices from the current level's AI map.
+  It stays inert on exes before 2026.10.11, which lack it, and its opts are `host_smart`, `look` and `max_population` (default 1).
+- `release_live_smart(smart_id)` - Take its squads off it (target and roster), then release it
+- `is_live_smart(smart)`, `get_live_smarts()` - The live smart ids of this session and of the loaded save
+The finders skip live smarts. `find_current_smart` answers a squad at a live smart with its host smart, and every place guard reads the hub or outpost behind it.
+
 Spawn helpers extracted to `xsmart_spawn.script`:
 - set / clear shared / exclusive spawn
 - set_shared_section for injecting an explicit squad_descr section, bypassing the identity->pool lookup
@@ -576,8 +594,8 @@ It holds `channels[name]` (`sounds` as listed, `ambient\no_sound` kept as vanill
 Sound metadata is a write-once registry feeding a pure loudness model.
 A mod's build emits a table of per-sound measured facts, and the mod loads it once with `load_meta(rows)` (path -> `{ lufs, crest, peak, base_volume, min_distance, max_distance }`, keys lowercase with backslashes, no .ogg).
 Any consumer reads a profile with `get_meta(path)`, a plain table lookup that makes no bridge call.
-`compute_delivered_loudness(profile, dist, volume)` returns the delivered dB of one play at a 3D distance (nil = at-ear) and a script volume (nil = 1.0).
 A mod that plays its own sounds registers a producer with `register_producer(name, find)`, and a tool asks `find_producer(path)` for the mod's label, settings and play, so it replays a file the way that mod plays it without calling the mod.
+`compute_delivered_loudness(profile, dist, volume)` returns the delivered dB of one play at a 3D distance (nil = at-ear) and a script volume (nil = 1.0).
 The model is the xray gain chain at effects slider 1.0, read from `SoundRender_Emitter_FSM.cpp` and `SoundRender_TargetA.cpp`.
 It multiplies base_volume by the band fade capped at the script volume and clamps the product at 1.0.
 A play under the 0.01 cull reads -120, and OpenAL's inverse rolloff from the min applies on top of the clamped gain.
@@ -828,6 +846,7 @@ Static tables keyed by section or smart name, read at call time.
 - `unscriptable_npcs` - The union of the `npc_roles` sections, NPCs mods never move or despawn. Read by `xcreature.is_unscriptable` and `xsquad.is_permanent_squad`
 - `campfire_smarts` - Smarts owning a map-placed campfire. Read by `xsmart.has_campfire`
 - `hub_smarts` - Hubs: smarts where a trader, medic or mechanic works, each by its service NPC's registration, its config job or its profile name. Read by `xsmart.is_hub`
+- `points` - Named places in the world, each `{ level, pos = { x, y, z }, radius }`, measured by probe. Read by `xsmart.create_live_smart`
 
 ### xactor.script - Actor Helpers
 

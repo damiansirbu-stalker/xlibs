@@ -4,6 +4,7 @@
     - Fixed npc_roles missing five vanilla sellers: the Garbage flea market traders, the Truck Cemetery bandit trader and mechanic, and the Dark Valley bandit medic. Mods now treat them as traders, never moving or despawning them.
     - Fixed the New Levels maps missing from the static tables. npc_roles lists the Town Yuzhniy Freedom trader and medic and the bandit trader and bodyguard, and campfire_smarts the 36 campfire smarts of Promzona, Grimwood, Town Yuzhniy, Bunker A1 and Pole.
     - Added hub_smarts, the smarts where a trader, medic or mechanic works, each taken from the game data: a registered service NPC, a config job or the trader's profile.
+    - Added points, named places in the world. Each point has a level, a position and a radius.
 
   xsound
     - Added register_producer and find_producer. A mod registers how it plays its own sounds, and a tool such as SoundTool plays them the same way.
@@ -20,24 +21,27 @@
     - Added is_outpost. It says whether people live at a smart that is not a hub: Anomaly tags it a base, or it has an emission shelter and is not a mutant den.
     - Changed is_base to mean a hub or an outpost. It still answers true for every smart Anomaly tags a base and now also for the hubs and sheltered camps the tag misses, so a mod that keeps its spawns or reactions away from bases covers more places.
     - Added find_current_smart. It finds the smart a squad or the player stands in now, and nil in the open, where a squad's smart_id names the smart it is headed for.
+    - Added live smarts. A mod places a real smart terrain at a point, removes it when done, and can tell it from the game's smarts.
+      A mod sends a squad there, and the smart's job stands a man on the point, facing what the mod names, such as a trader behind his counter.
+    - Changed the smart finders to skip live smarts. A squad at a live smart counts as standing in the smart the live smart serves.
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
+    - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
 
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.
 
-    - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
   xsound
     - Added an unfiltered option to play_at. The play reaches no other mod's sound listener, so a tool hears the exact file.
     - Changed the sound names to the ones X-Ray and Anomaly use. parse_blob is parse_ogg_comment, and it returns min_distance, max_distance, base_volume and max_ai_distance.
       A profile from get_meta holds base_volume, min_distance and max_distance in place of bv, mn and mx. A channel record lists its files under sounds, not pool.
       compute_spawn_dist and compute_spawn_pos are compute_sound_dist and compute_sound_pos, and get_ambient_state is get_curr_ambient.
+    - Added an optional underground flag to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
 
   xinventory
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
     - Fixed a crash when a mod removed the gun a stalker had chosen as his best weapon while it was still in his bag.
-    - Added an optional underground flag to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
       get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.
       The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
       Of the modded exes only 2026.11.09-pre-mt carries X-Ray's fix, and every other one, 2026.11.27 included, can crash.
@@ -49,25 +53,25 @@
     - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns none when no heading he can walk reaches it.
     - Changed the names of the 2 directional cover finders to say what each returns. get_best_cover is find_good_cover, a cover that hides him well.
       get_quick_cover is find_any_cover, the best cover there is if it hides him at least partly.
+    - Added get_move_speed. It reads a stalker's speed for one movement key from his own speed table, after every mod's patch, so a mod can plan how far he gets in a given time.
     - Added give_ground to find_any_cover. A stalker reloading can ask for a cover no nearer to his enemy than he stands.
     - Changed the weapon minimums in WEAPON_RANGES: sniper 15, rifle 8, SMG 5, pistol 4, shotgun 3. No firearm stays under 3 m, the floor of the X-Ray cover search.
     - Fixed find_good_cover and find_any_cover returning a cover outside the asked radius. X-Ray's cover search keeps its last pick and scores it again, so a search moved to another point could return the old cover.
       Every search now starts clean and leaves nothing behind for X-Ray's own next search, and every pick is checked against the radius.
-    - Added get_move_speed. It reads a stalker's speed for one movement key from his own speed table, after every mod's patch, so a mod can plan how far he gets in a given time.
     - Added on_combat_body_state. It registers a handler on the body posture question X-Ray asks during combat, and returns false on an exe that never asks.
     - Added on_take_cover_destination. It registers a handler on each new cover point X-Ray picks for a stalker's move to cover, and returns false on an exe without that event.
     - Fixed set_combat never strapping the weapon or setting panic for a state that asks them, such as sprint. A stalker held by a takeover ran at the danger pace with his weapon out.
       It now straps a weapon that has a strap bone, then sets the state's mental state once the weapon is on his back. A panic run plays no strap animation, so the strap comes first.
       A weapon with no strap bone, such as a pistol, stays in his hand. X-Ray's hide of it can hang for ten seconds or more, and he cannot fire until it ends.
+    - Changed set_combat to face the enemy it is given with the weapon up and no fire order too. A stalker running with his weapon up kept whatever he had looked at last, often nothing.
 
   xfs
+    - Changed read_bytes to read the whole file when given no count, so a tool can compare two files byte for byte.
     - Added register_mount. A folder under a mount gets its own mount, and update_index rescans that folder alone, in well under a millisecond instead of half a second for the whole sounds folder. It returns false on an exe older than the FS_Path fix.
 
-    - Changed set_combat to face the enemy it is given with the weapon up and no fire order too. A stalker running with his weapon up kept whatever he had looked at last, often nothing.
 1.10.1
   HTTP from Lua, the update check, game windows and dormant hooks
     Your mod can now make HTTP(S) requests from Lua with xnet, through the winhttp.dll that Windows and Wine already have. We built our update check with it.
-    - Changed read_bytes to read the whole file when given no count, so a tool can compare two files byte for byte.
     The new xcui module builds X-Ray game windows from a layout. xfs now works with real folders and files on disk.
     xlog's flush and xcreature's trader list now wait for a mod to start them. xsound reads the loudness of the mix where the exe carries the meter, and xlevel casts rays.
 

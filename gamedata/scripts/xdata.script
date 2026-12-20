@@ -1,4 +1,4 @@
---- xdata: Static data tables for xlibs (unscriptable NPCs, faction lists, campfire smarts, hubs)
+--- xdata: Static data tables for xlibs (unscriptable NPCs, faction lists, campfire smarts, hubs, points)
 
 -- Per-NPC role declarations: each section maps to the set of roles it fulfills (trader/medic/mechanic/guide/guard/bodyguard/leader/quest) plus a faction.
 npc_roles = {
@@ -456,4 +456,8 @@ hub_smarts = {
     -- Town Yuzhniy (New Levels)
     ["posug_16"]                = true,
     ["posug_36"]                = true,
+}
+
+-- Points: named places in the world, each a level, a position { x, y, z } and a radius in metres; xsmart.create_live_smart reads this set.
+points = {
 }

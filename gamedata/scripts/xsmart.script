@@ -2,8 +2,9 @@
 
 local pairs, ipairs, next, type, alife_object, tostring = pairs, ipairs, next, type, alife_object, tostring
 local math, table, tonumber = math, table, tonumber
-local string_match, table_concat = string.match, table.concat
-local character_community = character_community
+local string_match, string_format, table_concat = string.match, string.format, table.concat
+local character_community, alife, alife_record, alife_release, create_ini_file, vector = character_community, alife, alife_record, alife_release, create_ini_file, vector
+local debug, ini_file_ex = debug, ini_file_ex
 local xobject, xsquad, xlevel, xttltable, xmath, xdata = xobject, xsquad, xlevel, xttltable, xmath, xdata
 
 --- Stalker faction community names used as props keys in simulation_objects_props.ltx
@@ -24,6 +25,22 @@ local DEFAULT_RESULT_CAP = 5
 local SMART_RADIUS_M = 60
 local OCCUPANCY_TTL_SEC = 60
 local _occupancy_cache = xttltable.create_ttl_table({ default_ttl = OCCUPANCY_TTL_SEC })
+-- Live smarts: created from vanilla's own section, one squad and read_params' arrive_dist by default, at a point create_on_level resolves to its vertices.
+local LIVE_SECTION = "smart_terrain"
+local LIVE_MAX_POPULATION = 1
+local LIVE_ARRIVE_DIST = 50
+local INVALID_LVID = 4294967295
+local SAVE_KEY = "xlibs_live_smarts"
+-- read_params' defaults for a smart whose cfg names none of these keys (anomaly/smart_terrain.script:222-244).
+local LIVE_DEFAULTS = {
+    death_idle_time = 600, min_population = 0, respawn_idle = 43200, respawn_only_level = false, respawn_only_smart = false,
+    respawn_point = false, respawn_radius = 150, squad_id = 0, alarm_length = 30000,
+}
+-- [smart_id] = { point, max_population, arrive_dist, host_smart, pos, look }, ids from this session and the loaded save.
+local _live = {}
+-- The values of the smart create_live_smart is creating, read by init_live_smart inside the engine's register.
+local _pending = nil
+local _has_create_on_level = nil
 
 JOB_TYPE_GENERIC_POINT = 0
 JOB_TYPE_CAMPFIRE_POINT = 1
@@ -154,7 +171,7 @@ end
 -- Per-smart predicate for find_first_smart; cheapest filters first.
 -- @cost O(1) | 0-1 luabind (xlevel.get_level_id cached after first lookup; filter caller-provided)
 local function _is_smart_match(smart, exclude_id, factions, factions_check, level_id, filter)
-    if not smart then return false end
+    if not smart or _live[smart.id] then return false end
     if exclude_id and smart.id == exclude_id then return false end
     if factions_check and not factions_check(smart, factions) then return false end
     if level_id and xlevel.get_level_id(smart) ~= level_id then return false end
@@ -209,6 +226,55 @@ local function _get_role_inventory(smart)
         ::continue::
     end
     return found
+end
+
+-- Set on a live smart the fields read_params sets from a cfg file, which a live smart has none of; a saved id with no values takes the defaults.
+-- @cost O(1) | 13 luabind trivial (field writes) + 1 medium (create_ini_file)
+local function _apply_live_fields(smart, rec)
+    local max_population = rec.max_population or LIVE_MAX_POPULATION
+    local arrive_dist = rec.arrive_dist or LIVE_ARRIVE_DIST
+    smart.ini = create_ini_file(string_format("[smart_terrain]\nmax_population = %d\narrive_dist = %.2f\n", max_population, arrive_dist))
+    smart.max_population = max_population
+    smart.arrive_dist = arrive_dist
+    for key, value in pairs(LIVE_DEFAULTS) do smart[key] = value end
+end
+
+-- The smart a live smart stands for, its host; any other smart stands for itself.
+-- @cost O(1) | 1 luabind trivial (smart.id)
+local function _get_host_smart(smart)
+    local rec = _live[smart.id]
+    if not rec then return smart end
+    return rec.host_smart and SIMBOARD.smarts_by_names[rec.host_smart]
+end
+
+-- Take one squad off a live smart being released: clear its target when it names the smart, then drop it from the roster.
+-- @cost O(1) | 1 medium (alife_object) + up to 4 trivial field writes + the SIMBOARD detach
+local function _unregister_squad(squad_id, smart_id, smart_name)
+    local squad = alife_object(squad_id)
+    if not xsquad.is_squad(squad) then return end
+    if squad.scripted_target == smart_name then xsquad.release_squad(squad) end
+    if squad.assigned_target_id == smart_id then squad.assigned_target_id = nil end
+    assign_squad_to_smart(squad, nil)
+end
+
+-- Lua 5.1 and LuaJIT allow at most 60 upvalues in a function.
+local MAX_UPVALUES = 60
+local BEH_JOBS_FILE = "beh_gulag_jobs.ltx"
+local BEH_JOBS_UPVALUE = "beh_ini"
+-- gulag_general's beh jobs table (load_job's beh_ini upvalue), loaded the way load_job loads it when this Lua state has built no job yet.
+-- @cost O(u) upvalues of load_job, about 10 | 0 luabind; 1 heavy (ini_file_ex) at the first call of a Lua state
+local function _get_beh_jobs(load_job)
+    for i = 1, MAX_UPVALUES do
+        local name, value = debug.getupvalue(load_job, i)
+        if not name then return nil end
+        if name == BEH_JOBS_UPVALUE then
+            if value then return value end
+            value = ini_file_ex(BEH_JOBS_FILE)
+            debug.setupvalue(load_job, i, value)
+            return value
+        end
+    end
+    return nil
 end
 
 --- @scope global - smart.props from simulation_objects_props.ltx
@@ -1074,7 +1140,7 @@ function is_arrived(squad, smart)
     return smart:am_i_reached(squad)
 end
 
---- Find the smart terrain an entity stands in now, not the one it is headed for, and nil in the open.
+--- Find the smart terrain an entity stands in now, not the one it is headed for, and nil in the open; a live smart answers with its host smart.
 --- A squad counts once it has arrived (an always_arrived squad anywhere), the actor inside the nearest online smart whose arrive_dist holds him.
 --- @scope global - squads on every level, online or offline; the actor through the online smarts' dist_to_actor
 --- @safety SAFE - nil in, nil out; a non-squad, non-member id returns nil
@@ -1088,7 +1154,7 @@ function find_current_smart(id)
         local best, best_d
         for _, rec in pairs(SIMBOARD.smarts) do
             local smart = rec.smrt
-            local dist = smart and smart.dist_to_actor
+            local dist = smart and not _live[smart.id] and smart.dist_to_actor
             if dist and smart.arrive_dist and dist <= smart.arrive_dist and (not best_d or dist < best_d) then best, best_d = smart, dist end
         end
         return best
@@ -1096,7 +1162,7 @@ function find_current_smart(id)
     local se = alife_object(id)
     local squad = xsquad.is_squad(se) and se or xsquad.get_member_squad(id)
     local smart = squad and xsquad.get_squad_smart(squad)
-    if smart and is_arrived(squad, smart) then return smart end
+    if smart and is_arrived(squad, smart) then return _get_host_smart(smart) end
     return nil
 end
 
@@ -1179,5 +1245,178 @@ function iterate_smarts()
         until not k or (data and data.smrt)
         return data and data.smrt
     end
+end
+
+--- Check if a smart terrain is a live smart, one create_live_smart made in this session or one the loaded save holds.
+--- The finders and find_current_smart skip live smarts, which serve only the squads a mod sends to them.
+--- @scope global - live smart ids of this session and of the loaded save
+--- @safety SAFE - nil-guarded
+--- @cost O(1) | 1 luabind trivial (smart.id)
+--- @param smart smart_terrain Smart terrain to check
+--- @return boolean True if a live smart
+function is_live_smart(smart)
+    return smart ~= nil and _live[smart.id] ~= nil
+end
+
+--- Get every live smart, keyed by id, as the live table by reference: read it only, and copy the ids before releasing any.
+--- @scope global - live smart ids of this session and of the loaded save
+--- @safety SAFE - pure Lua table return
+--- @cost O(1) | 0 luabind
+--- @return table { [smart_id] = values, ... }; values are empty for an id from the save
+function get_live_smarts()
+    return _live
+end
+
+--- Create a live smart at a point of xdata.points: a smart terrain from vanilla's section, its settings from opts, its point job facing opts.look.
+--- Inert on exes without alife():create_on_level, and the caller installs the live smart decorators before any create.
+--- @scope global - creates a server entity, which registers with SIMBOARD and builds its jobs inside the call
+--- @safety SAFE - nil on an unknown point or an exe without create_on_level
+--- @cost O(1) | 1 luabind heavy (create_on_level: spawn, register, job build, about 1 ms) + 1 vector
+--- @src xray/xrGame/alife_simulator_script.cpp(237-273), anomaly/smart_terrain.script(138-180), anomaly/_g.script(alife_record)
+--- @param point_name string Name of a row in xdata.points
+--- @param opts table|nil { host_smart = smart name, look = { x, y, z }, max_population = number }
+--- @return se_smart_terrain|nil The live smart
+function create_live_smart(point_name, opts)
+    local point = point_name and xdata.points[point_name]
+    local sim = alife()
+    if not point or not sim then return nil end
+    if _has_create_on_level == nil then _has_create_on_level = type(sim.create_on_level) == "function" end
+    if not _has_create_on_level then return nil end
+    opts = opts or {}
+    local pos = point.pos
+    _pending = { point = point_name, pos = pos, look = opts.look, host_smart = opts.host_smart,
+        max_population = opts.max_population or LIVE_MAX_POPULATION, arrive_dist = point.radius }
+    local se = sim:create_on_level(LIVE_SECTION, point.level, vector():set(pos[1], pos[2], pos[3]), INVALID_LVID)
+    _pending = nil
+    if se then alife_record(se, true) end
+    return se
+end
+
+--- Release a live smart: detach every squad assigned to it, clear a target naming it, then remove it from the world.
+--- Detaching first keeps a squad from holding a dead smart_id, since vanilla's unregister drops only the smart.
+--- @scope global - mutates squad targets and the SIMBOARD roster, releases a server entity
+--- @safety SAFE - nil-guarded; an id that is not a live smart is left alone
+--- @cost O(n) assigned squads | per squad: 1 medium (alife_object) + the SIMBOARD detach; + 1 heavy (alife_release)
+--- @src anomaly/sim_board.script(100-104,225-245), anomaly/sim_squad_scripted.script(132-141,1349-1359)
+--- @param smart_id number Live smart id
+--- @return boolean True if released
+function release_live_smart(smart_id)
+    if not smart_id or not _live[smart_id] then return false end
+    _live[smart_id] = nil
+    local smart = alife_object(smart_id)
+    if not smart then return false end
+    local smart_name = smart:name()
+    local ids = {}
+    for squad_id in pairs(get_smart_squads(smart_id) or {}) do ids[#ids + 1] = squad_id end
+    for i = 1, #ids do _unregister_squad(ids[i], smart_id, smart_name) end
+    alife_release(smart)
+    return true
+end
+
+--- Give a live smart being created its settings and record its id, the on_register decorator's body, since a fresh create runs no read_params.
+--- A no-op for every other smart, so the decorator calls it on every register, then the original.
+--- @scope global - writes settings fields on the smart being registered
+--- @safety SAFE - acts only while create_live_smart is inside its create call
+--- @cost O(1) | 0 luabind outside a create; 1 heavy (section_name) + _apply_live_fields inside one
+--- @src anomaly/smart_terrain.script(138-180,194-201), anomaly/gulag_general.script(305,309)
+--- @param smart se_smart_terrain The smart being registered
+function init_live_smart(smart)
+    if not _pending or smart.max_population or smart:section_name() ~= LIVE_SECTION then return end
+    _live[smart.id] = _pending
+    _pending = nil
+    _apply_live_fields(smart, _live[smart.id])
+end
+
+--- Set a live smart's settings, the read_params decorator's body, at a load and on the copy the client reads each time the smart comes online.
+--- Without it the copy logs a missing configuration file at every online switch and a loaded live smart comes up disabled.
+--- @scope global - writes settings fields on the smart
+--- @safety SAFE - false for every smart that is not live, and the decorator then runs the original
+--- @cost O(1) | 1 luabind trivial (smart.id); + _apply_live_fields for a live smart
+--- @src anomaly/smart_terrain.script(194-201,974), xray/xrGame/Level_network_spawn.cpp(23-51), xray/xrGame/alife_storage_manager.cpp(131,141)
+--- @param smart se_smart_terrain The smart reading its params
+--- @return boolean True when the smart is live and its settings are set
+function try_apply_live_params(smart)
+    local rec = smart and _live[smart.id]
+    if not rec then return false end
+    _apply_live_fields(smart, rec)
+    return true
+end
+
+local LIVE_JOB_TEMPLATE = "beh@general"
+local LIVE_JOB_POINT = "10000,guard | pos:%.2f, %.2f, %.2f look:%.2f, %.2f, %.2f"
+--- Write a live smart's point job into gulag_general's beh jobs, the load_job decorator's body: stand on the point, face the look point.
+--- That table lives in memory, loaded from file in each Lua state, so the job is written again before every job build: create, load, level change.
+--- @scope global - writes one section into gulag_general's in-memory beh jobs table
+--- @safety SAFE - a no-op for a smart without a live record and a look point, or when load_job holds no beh_ini (another mod's full override)
+--- @cost O(k) beh@general lines, about 10 | about 15 luabind (ini reads and writes), only for a live smart with a job
+--- @src anomaly/gulag_general.script(94,911-933,1252-1258), xray/xrCore/Xr_ini.cpp(225-231,1839)
+--- @param smart se_smart_terrain The smart whose jobs are about to build
+--- @param load_job function gulag_general.load_job as the decorator captured it, the function holding beh_ini
+function add_live_job(smart, load_job)
+    local rec = smart and _live[smart.id]
+    if not (rec and rec.look and rec.pos) then return end
+    local beh = _get_beh_jobs(load_job)
+    if not beh then return end
+    local ini = beh.ini
+    local section = string_format("%s_beh_1", smart:name())
+    local pos, look = rec.pos, rec.look
+    ini:set_readonly(false)
+    ini:save_at_end(false)
+    for key, value in pairs(beh:collect_section(LIVE_JOB_TEMPLATE)) do ini:w_string(section, key, value) end
+    ini:w_string(section, "pt1", string_format(LIVE_JOB_POINT, pos[1], pos[2], pos[3], look[1], look[2], look[3]))
+    ini:w_string(section, "path_end", "loop")
+    ini:set_readonly(true)
+end
+
+--- Run a smart's update and keep a live smart out of smart_terrain.nearest_to_actor_smart, the update decorator's body.
+--- Vanilla reads that smart for the player's cover from simulation targeting, the guides' travel dialogs and Warfare, where its host must stay.
+--- @scope global - restores smart_terrain.nearest_to_actor_smart after a live smart took it
+--- @safety SAFE - every other smart runs the original unchanged
+--- @cost O(1) | 1 luabind trivial (smart.id) + the original update
+--- @src anomaly/smart_terrain.script(11,1238,1262-1271), anomaly/se_actor.script(94-100), anomaly/dialogs_marsh.script(18-20)
+--- @param smart se_smart_terrain The smart updating
+--- @param update function se_smart_terrain.update as the decorator captured it
+function update_live_smart(smart, update)
+    if not _live[smart.id] then
+        update(smart)
+        return
+    end
+    local nearest = smart_terrain.nearest_to_actor_smart
+    local id, dist = nearest.id, nearest.dist
+    update(smart)
+    if nearest.id == smart.id then nearest.id, nearest.dist = id, dist end
+end
+
+--- Drop a removed live smart's id, the server_entity_on_unregister handler the wiring mod registers, so a recycled id never reads live.
+--- @scope global - live smart ids
+--- @safety SAFE - nil-guarded
+--- @cost O(1) | 1 luabind trivial (se_obj.id)
+--- @param se_obj cse_abstract The entity leaving the world
+function unregister_live_smart(se_obj)
+    if se_obj then _live[se_obj.id] = nil end
+end
+
+--- Write the live smart ids into the save, the save_state handler the wiring mod registers; the values stay out, and a loaded live smart takes the defaults.
+--- @scope global - writes m_data under the xlibs key
+--- @safety SAFE - numbers only
+--- @cost O(n) live smarts | 0 luabind
+--- @param m_data table The save table
+function save_live_smarts(m_data)
+    local ids = {}
+    for id in pairs(_live) do ids[#ids + 1] = id end
+    m_data[SAVE_KEY] = ids
+end
+
+--- Read the live smart ids from the save, the load_state handler the wiring mod registers; it runs before any object's STATE_Read.
+--- @scope global - replaces the live smart ids
+--- @safety SAFE - a missing or malformed key reads as none
+--- @cost O(n) saved ids | 0 luabind
+--- @src xray/xrGame/alife_storage_manager.cpp(131,141)
+--- @param m_data table The save table
+function load_live_smarts(m_data)
+    _live = {}
+    local ids = m_data[SAVE_KEY]
+    if type(ids) ~= "table" then return end
+    for i = 1, #ids do _live[ids[i]] = {} end
 end
 
