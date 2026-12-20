@@ -43,7 +43,7 @@ xlibs
 |
 +- A-Life           xsquad  xsmart  xstash  xlevel  xdata
 +- Combat           xcombat  xmonster  xgraft
-+- Entity & Items   xcreature  xobject  xactor  xinventory
++- Entity & Items   xcreature  xobject  xactor  xinventory  xanimation
 +- Util             xtable  xttltable  xmath  xslice  xstring  xtime  xconst  xfs
 +- Diagnostics      xlog  xprofiler  xtrace  xinspect
 +- Effects          xpp  xsound
@@ -853,6 +853,11 @@ Static tables keyed by section or smart name, read at call time.
 ### xactor.script - Actor Helpers
 
 - `give_info(info_id)` - Give info portion to actor (nil-guarded)
+
+### xanimation.script - NPC Animation Entries
+
+- `add_prop(anim_name, prop)` - Adds a prop to a state manager animation entry: attached after the first put-on motion, released after the first put-away motion, each step once.
+  Additive, so another mod's edit of the same entry stays. A mod calls it from `actor_on_first_update`, after every `on_game_start` has set the entries, and again on each map, since the Lua state reloads.
 
 ### xlibs.script - Package Metadata
 

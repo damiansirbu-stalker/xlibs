@@ -6,6 +6,10 @@
     - Added hub_smarts, the smarts where a trader, medic or mechanic works, each taken from the game data: a registered service NPC, a config job or the trader's profile.
     - Added points, named places in the world. Each point has a level, a position and a radius.
 
+  xanimation
+    - Added add_prop. It adds an item a stalker holds to one of his animations, taken out after the first put-on motion and put away after the first put-away motion.
+      It changes only those steps, so another mod's edit of the same animation stays.
+
   xcreature
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.

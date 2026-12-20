@@ -1,0 +1,42 @@
+--- xanimation: helpers over the state manager's NPC animation entries (props on put-on and put-away)
+
+local type, table_insert, math_min = type, table.insert, math.min
+
+-- Step keys of an animation entry: a= attaches an item to the hand, d= releases it (state_mgr_animation.script process_special_action).
+local ATTACH_KEY, RELEASE_KEY = "a", "d"
+-- A prop step goes right after the first motion of its list, as vanilla's eat_vodka places its own.
+local PROP_STEP_POS = 2
+
+-- True when the step list already holds a step whose key names the prop.
+local function _has_step(steps, key, prop)
+    for i = 1, #steps do
+        local step = steps[i]
+        if type(step) == "table" and step[key] == prop then return true end
+    end
+    return false
+end
+
+-- Inserts the prop step after the first motion of the list, or at its end when the list is shorter.
+local function _add_step(steps, key, prop)
+    if _has_step(steps, key, prop) then return end
+    table_insert(steps, math_min(PROP_STEP_POS, #steps + 1), { [key] = prop })
+end
+
+--- Add a prop to an animation entry: attached after the first put-on motion, released after the first put-away motion, once.
+--- Additive, so another mod's edit of the entry stays. Call it from actor_on_first_update, after every on_game_start has set the entries.
+--- @safety SAFE - pure table writes on the live animation list; false when the list, the entry or its slot-0 put-on is absent
+--- @cost O(n) steps of the entry | 0 luabind
+--- @src anomaly/state_mgr_animation.script(476-518), anomaly/state_mgr_animation_list.script(649-650)
+--- @param anim_name string Key in state_mgr_animation_list.animations
+--- @param prop string Item section the steps attach and release
+--- @return boolean True when the entry carries the prop steps after the call
+function add_prop(anim_name, prop)
+    local list = state_mgr_animation_list and state_mgr_animation_list.animations
+    local entry = list and list[anim_name]
+    local into = entry and entry.into and entry.into[0]
+    if type(into) ~= "table" then return false end
+    _add_step(into, ATTACH_KEY, prop)
+    local out = entry.out and entry.out[0]
+    if type(out) == "table" then _add_step(out, RELEASE_KEY, prop) end
+    return true
+end
