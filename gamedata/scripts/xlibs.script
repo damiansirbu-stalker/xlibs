@@ -178,7 +178,7 @@ end
 
 --- Determine whether a newer release of one mod exists: one GitHub request, stored in the mod's own <name>_update.txt.
 --- A save load runs it once per launch within the load's shared 5 s budget; opts.force (the button) always asks, within its own 5 s.
---- @src xray/xrGame/level_script.cpp:3356 (game.translate_string), xlibs/xnet.script run_request (GET /repos/{owner}/{repo}/releases/latest)
+--- @src xray/xrGame/level_script.cpp:1376,3646 (game.translate_string), xlibs/xnet.script run_request (GET /repos/{owner}/{repo}/releases/latest)
 --- @safety SAFE - xnet contains every network failure; a failure comes back as the message text.
 --- @cost 1 blocking HTTPS request (about 0.5 s measured; at most the time left in the budget) + 2 small file reads + 1 to 2 writes | 0 when skipped
 --- @param manifest table { name, version, moddb } - a manifest without moddb is never checked
@@ -231,7 +231,7 @@ end
 --- Newer on moddb, up to date with both versions, no network this launch, or not checked yet.
 --- @safety SAFE - a mod without a moddb page returns nil; a missing state file reads as not checked
 --- @cost 2 small file reads + 1 translate_string
---- @src xray/xrGame/level_script.cpp:3356 (game.translate_string)
+--- @src xray/xrGame/level_script.cpp:1376,3646 (game.translate_string)
 --- @param manifest table the mod's MANIFEST
 --- @return string|nil the row's text
 --- @return string|nil the state for its color: newer, current, offline or unchecked

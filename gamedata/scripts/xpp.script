@@ -54,7 +54,7 @@ PPE = {
 --- The engine renders at the default factor immediately; call set_target(handle, value) right after to drive the starting factor.
 --- @safety SAFE - guards db.actor before engine call (level.add_pp_effector crashes without actor)
 --- @cost O(1) | 1 luabind heavy (xr_new<CPostprocessAnimator> + Load + AddPPEffector)
---- @src xray/xrGame/level_script.cpp(987) add_pp_effector
+--- @src xray/xrGame/level_script.cpp(1147,3444) add_pp_effector
 --- @param ppe_name string Filename relative to gamedata/anims/ (e.g. "psy_antenna.ppe")
 --- @param opts table|nil { cyclic = bool (default true), smoothing = number (default 0.3) }
 --- @return number|nil handle
@@ -78,7 +78,7 @@ end
 --- The 3-arg form calls SetDesiredFactor, so no Lua tick is needed.
 --- @safety SAFE - rejects unknown or already-releasing handles
 --- @cost O(1) | 1 luabind trivial (smart_cast + SetDesiredFactor)
---- @src xray/xrGame/level_script.cpp(1001) set_pp_effector_factor 3-arg
+--- @src xray/xrGame/level_script.cpp(1161,3446) set_pp_effector_factor 3-arg
 --- @param handle number Slot id from create_effector()
 --- @param value number Target factor, clamped to [0, 1]
 --- @param smoothing number|nil Override smoothing for this transition
@@ -96,7 +96,7 @@ end
 --- The releasing flag makes a second release a no-op, and the deferred removal waits out the fade so the effector is gone only after it reaches zero.
 --- @safety SAFE - no-op on unknown or already-releasing handle
 --- @cost O(1) | 1 luabind (set_pp_effector_factor) + deferred 1 luabind (remove_pp_effector)
---- @src xray/xrGame/level_script.cpp(994) remove_pp_effector
+--- @src xray/xrGame/level_script.cpp(1154,3445) remove_pp_effector
 --- @param handle number Slot id
 --- @return boolean ok
 function release(handle)

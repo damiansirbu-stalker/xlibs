@@ -56,7 +56,7 @@ end
 --- level.present() guards the NULL g_pGameLevel during transitions and object_by_id is a flat-array index, so the lookup is cheap and transition-safe.
 --- @safety SAFE - level.present() guards NULL g_pGameLevel during transitions; net_Find rejects id==0xffff (xr_object_list.h:72)
 --- @cost O(1) | 2 luabind trivial (level.present: pointer check, level.object_by_id: flat array index map_NETID[ID])
---- @src xray/xrGame/level_script.cpp(586), xray/xrEngine/xr_object_list.h(70)
+--- @src xray/xrGame/level_script.cpp(134,3322), xray/xrEngine/xr_object_list.h(70)
 --- @param id number Entity ID
 --- @return game_object|nil Online game object
 function get_go(id)

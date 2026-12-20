@@ -563,7 +563,7 @@ end
 --- The first call starts the meter, and ok stays false for 3 s after each start, with no sound device and under -nosound.
 --- @safety SAFE - ok is nil and every value -70 on an exe without the reader
 --- @cost O(1) | 1 luabind where the reader exists, 0 where it does not
---- @src xray/xrGame/level_script.cpp:1098-1103,3107 (level.get_output_loudness, themrdemonized/xray-monolith PR #874)
+--- @src xray/xrGame/level_script.cpp:1108-1113,3422 (level.get_output_loudness, themrdemonized/xray-monolith PR #874)
 --- @return boolean|nil ok, nil when the exe has no meter
 --- @return number momentary LUFS over 400 ms
 --- @return number short_term LUFS over 3 s
@@ -610,9 +610,10 @@ end
 --- @safety SAFE  @cost O(1) | 0 luabind (GetEvent is a Lua table read)
 --- @param min_dist number The channel's min_distance
 --- @param max_dist number The channel's max_distance
---- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's
+--- @param opts table|nil { is_underground = the flag of the level that plays the channel }; nil reads the current level's
 --- @return number The flat distance from the actor, metres
-function compute_sound_dist(min_dist, max_dist, is_underground)
+function compute_sound_dist(min_dist, max_dist, opts)
+    local is_underground = opts and opts.is_underground
     if is_underground == nil then is_underground = GetEvent("underground") end
     local low_end = is_underground and min_dist or ((max_dist + min_dist) / 2)
     if low_end > max_dist then low_end = max_dist end
@@ -641,9 +642,10 @@ end
 --- @safety SAFE  @cost O(1) | 0 luabind (GetEvent is a Lua table read)
 --- @param channel table A channel record from get_channel_index, or any table with indoor
 --- @param ambient_volume number The sound/environment/ambient_volume option
---- @param is_underground boolean|nil The flag of the level that plays the channel, else the current level's; the actor's cover counts on a surface level
+--- @param opts table|nil { is_underground = the playing level's flag }; nil reads the current level's, and on a surface level the actor's cover counts
 --- @return number The play volume, 0 where vanilla silences the channel
-function compute_channel_volume(channel, ambient_volume, is_underground)
+function compute_channel_volume(channel, ambient_volume, opts)
+    local is_underground = opts and opts.is_underground
     if is_underground == nil then is_underground = GetEvent("underground") end
     local is_inside = is_underground or GetEvent("current_safe_cover")
     local volume

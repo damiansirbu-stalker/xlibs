@@ -392,6 +392,13 @@ local function _register_forwarded(fn, forwarder, callback_name)
     return true
 end
 
+-- True when no one holds vid in vanilla's cover ledger, or owner_id does: the one claim test of the finders and register_cover.
+-- @cost O(1) | 0 luabind (db table read)
+local function _is_cover_free(vid, owner_id)
+    local owner = db.used_level_vertex_ids[vid]
+    return owner == nil or owner == owner_id
+end
+
 -- True if vid is in-range, accessible, not the NPC's own node, and free (or already ours).
 -- Mirrors vanilla utils_obj.validate (the battle-tested validate+lmove pattern), reservation-aware.
 -- @cost O(1) | 2 luabind (accessible medium, level_vertex_id trivial) + db read
@@ -399,8 +406,7 @@ local function _is_free(npc, vid)
     if not vid or vid >= INVALID_LVID then return false end
     if not npc:accessible(vid) then return false end
     if vid == npc:level_vertex_id() then return false end
-    local owner = db.used_level_vertex_ids[vid]
-    return owner == nil or owner == npc:id()
+    return _is_cover_free(vid, npc:id())
 end
 
 -- Nearest free accessible vertex toward dir, decreasing the step until one validates (the vanilla try_to_strafe pattern).
@@ -433,8 +439,7 @@ local function _find_cover_at(npc, radius, cfg)
     if not cover then return nil end
     if cover:position():distance_to_sqr(cfg.search_pos) > radius * radius then return nil end
     local vid = cover:level_vertex_id()
-    local owner = db.used_level_vertex_ids[vid]
-    if owner and owner ~= cfg.owner_id then return nil end
+    if not _is_cover_free(vid, cfg.owner_id) then return nil end
     local cpos = level.vertex_position(vid)
     if cfg.give_ground and cpos:distance_to_sqr(cfg.threat_pos) < cfg.give_ground * cfg.give_ground then return nil end
     local dir = vector():set(cfg.threat_pos.x - cpos.x, cfg.threat_pos.y - cpos.y, cfg.threat_pos.z - cpos.z)
@@ -480,6 +485,18 @@ local function _find_lane_offset(npc, own_lvid, npc_pos, away_dir, offset_deg, d
     return nil
 end
 
+-- The clear-lane fan at one length: straight away first, then each offset to both sides; the first clear full-length lane wins.
+-- @cost O(n) headings | up to 2*max_spread/arc + 1 lane probes
+local function _find_lane_fan(npc, lane, distance_m)
+    local offset_deg = 0
+    while offset_deg <= lane.max_spread_deg do
+        local vid = _find_lane_offset(npc, lane.own_lvid, lane.npc_pos, lane.away_dir, offset_deg, distance_m)
+        if vid then return vid end
+        offset_deg = offset_deg + lane.arc_deg
+    end
+    return nil
+end
+
 -- One back-lane heading: the walk along dir that ends lane.aim_sqr from the threat, taken when his walk covers it and its end stands past lane.min_sqr.
 -- @cost O(1) | 1 lane probe (vertex_in_direction + accessible + raycast) + 1 vertex_position
 local function _find_back_heading(npc, lane, dir, cos_a)
@@ -513,6 +530,29 @@ end
 -- @cost O(1) | one xlevel.find_ray_hit
 local function _get_static_dist(pos, dir, range)
     return (xlevel.find_ray_hit(pos, dir, range, RQ_STATIC))
+end
+
+-- The search under both directional finders: the near radius, then the far one on a miss, at the floor each finder names.
+-- @cost O(covers-in-radius) x1-2 | one _find_cover_at per radius
+local function _find_cover(npc, threat_pos, opts, floor)
+    local cfg = {
+        threat_pos = threat_pos, search_pos = opts.search_pos or npc:position(),
+        max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = opts.give_ground,
+        floor = floor, owner_id = opts.owner_id,
+    }
+    local vid = _find_cover_at(npc, opts.radius, cfg)
+    if vid then return vid end
+    if opts.radius_far and opts.radius_far > opts.radius then return _find_cover_at(npc, opts.radius_far, cfg) end
+    return nil
+end
+
+-- The stalker's combat sub-planner, cast from his initialized motivation manager; nil when he has none to ask.
+-- @cost O(1) | 4 luabind trivial (manager, initialized, action, cast_planner)
+local function _get_combat_planner(npc)
+    if not npc then return nil end
+    local mgr = npc:motivation_action_manager()
+    if not (mgr and mgr:initialized()) then return nil end
+    return cast_planner(mgr:action(stalker_ids.action_combat_planner))
 end
 
 local _weapon_kind_cache = {}
@@ -809,10 +849,7 @@ end
 --- @param npc game_object stalker
 --- @return boolean|nil in_cover, boolean|nil looked_out, boolean|nil position_held (all nil when unreadable)
 function xcombat.get_cover_state(npc)
-    if not npc then return nil end
-    local mgr = npc:motivation_action_manager()
-    if not (mgr and mgr:initialized()) then return nil end
-    local planner = cast_planner(mgr:action(stalker_ids.action_combat_planner))
+    local planner = _get_combat_planner(npc)
     if not planner then return nil end
     local storage = planner.storage
     return storage:property(stalker_ids.property_in_cover), storage:property(stalker_ids.property_looked_out), storage:property(stalker_ids.property_position_holded)
@@ -827,10 +864,7 @@ end
 --- @param npc game_object stalker
 --- @return boolean true when the flag was written
 function xcombat.stop_sudden_attack(npc)
-    if not npc then return false end
-    local mgr = npc:motivation_action_manager()
-    if not (mgr and mgr:initialized()) then return false end
-    local planner = cast_planner(mgr:action(stalker_ids.action_combat_planner))
+    local planner = _get_combat_planner(npc)
     local action = planner and planner:initialized() and planner:current_action()
     local storage = action and action.storage
     if not storage then return false end
@@ -1003,7 +1037,7 @@ end
 --- Heights are DATA (BODY_Y), never literals: opts.from_y / opts.to_y are required, opts.self_clear / opts.target_clear trim the ends.
 --- @safety SAFE - get_distance returns 0 when nothing is hit
 --- @cost O(1) | 6 luabind (ray_pick ctor + set_flags/position/direction/range + query spatial scan + get_distance)
---- @src xray/level_script.cpp:3120,3152 (ray_pick, the CRayPick bind), xray/xrCDB/xr_collide_defs.h:72-76 (rqtBoth = rqtObject | rqtStatic)
+--- @src xray/level_script.cpp:3460,3497 (ray_pick, the CRayPick bind), xray/xrCDB/xr_collide_defs.h:72-76 (rqtBoth = rqtObject | rqtStatic)
 --- @src xray/ai/stalker/ai_stalker_fire.cpp:171,208,232 (the engine fires from eye_matrix.c - why a shot ray starts at an eye height)
 --- @param a vector start position (feet); lifted by opts.from_y
 --- @param b vector end position (feet); lifted by opts.to_y
@@ -1066,7 +1100,7 @@ end
 --- NOT a line of fire - it never traces to the enemy; confirm any shot with a raycast.
 --- @safety SAFE - the engine returns 0 for an invalid vertex; nil-guarded to 0
 --- @cost O(1) | 1 luabind trivial (baked quadtree lookup + yaw interpolation, ~40ns)
---- @src xray/level_script.cpp:363 (bind), :371 (yaw-only getHP), xray/level_graph_vertex_inline.h:649-660 (interp NORMALIZE_NODE_COVER_LOW quadrant bytes)
+--- @src xray/level_script.cpp:3359 (bind), :366-376 (yaw-only getHP), xray/level_graph_vertex_inline.h:649-660 (interp NORMALIZE_NODE_COVER_LOW quadrant bytes)
 --- @param lvid number level vertex id
 --- @param dir vector direction to read toward (yaw used, pitch discarded)
 --- @return number 0 = walled/hidden crouched, 1 = open/exposed (higher = more exposed)
@@ -1078,7 +1112,7 @@ end
 --- Read both to classify the spot: crouch walled + stand open = a waist-high wall; both walled = tall wall; both open = no cover.
 --- @safety SAFE - the engine returns 0 for an invalid vertex; nil-guarded to 0
 --- @cost O(1) | 1 luabind trivial (baked quadtree lookup + yaw interpolation, ~40ns)
---- @src xray/level_script.cpp:351 (bind), :359 (yaw-only getHP), xray/level_graph_vertex_inline.h:636-647 (interp NORMALIZE_NODE_COVER_HIGH quadrant bytes)
+--- @src xray/level_script.cpp:3358 (bind), :354-364 (yaw-only getHP), xray/level_graph_vertex_inline.h:636-647 (NORMALIZE_NODE_COVER_HIGH quadrant bytes)
 --- @param lvid number level vertex id
 --- @param dir vector direction to read toward (yaw used, pitch discarded)
 --- @return number 0 = walled/hidden standing, 1 = open/exposed (higher = more exposed)
@@ -1182,7 +1216,7 @@ end
 --- The point twin of is_off_navmesh, for a target nothing stands on yet (a predicted landing point).
 --- @safety SAFE - true when pos is nil; level.vertex_id returns INVALID for a point over no cell, which is checked before vertex_position
 --- @cost O(1) | 2 luabind trivial (vertex_id, vertex_position) + 1 distance_to_sqr
---- @src xray level_graph.cpp:259-300 (vertex_id: the floor under the point, -1 when no cell), level_script.cpp:1303-1306,3116 (the bind)
+--- @src xray level_graph.cpp:259-300 (vertex_id: the floor under the point, -1 when no cell), level_script.cpp:1325,3456 (the bind)
 --- @param pos vector the world point asked
 --- @param gap_sqr number|nil squared-metre gap that counts as off-mesh (default 6.2, the is_off_navmesh value)
 --- @return boolean true when the point is off the navmesh
@@ -1587,15 +1621,7 @@ end
 function xcombat.find_good_cover(npc, threat_pos, opts)
     assert(threat_pos and opts and opts.radius,
         "xcombat.find_good_cover requires threat_pos and opts.radius (radius_far, max_dist, give_ground, search_pos, owner_id optional)")
-    local cfg = {
-        threat_pos = threat_pos, search_pos = opts.search_pos or npc:position(),
-        max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = opts.give_ground,
-        floor = COVER_FLOOR_STRICT, owner_id = opts.owner_id,
-    }
-    local vid = _find_cover_at(npc, opts.radius, cfg)
-    if vid then return vid end
-    if opts.radius_far and opts.radius_far > opts.radius then return _find_cover_at(npc, opts.radius_far, cfg) end
-    return nil
+    return _find_cover(npc, threat_pos, opts, COVER_FLOOR_STRICT)
 end
 
 --- find_any_cover: the best cover node there is toward threat_pos if it hides him at least partly, or nil. For a brief use (reload).
@@ -1610,15 +1636,7 @@ end
 function xcombat.find_any_cover(npc, threat_pos, opts)
     assert(threat_pos and opts and opts.radius,
         "xcombat.find_any_cover requires threat_pos and opts.radius (radius_far, max_dist, give_ground, search_pos, owner_id optional)")
-    local cfg = {
-        threat_pos = threat_pos, search_pos = opts.search_pos or npc:position(),
-        max_dist = opts.max_dist or COVER_MAX_DIST, give_ground = opts.give_ground,
-        floor = COVER_FLOOR_LENIENT, owner_id = opts.owner_id,
-    }
-    local vid = _find_cover_at(npc, opts.radius, cfg)
-    if vid then return vid end
-    if opts.radius_far and opts.radius_far > opts.radius then return _find_cover_at(npc, opts.radius_far, cfg) end
-    return nil
+    return _find_cover(npc, threat_pos, opts, COVER_FLOOR_LENIENT)
 end
 
 --- get_safe_cover: an omnidirectional hide node near the NPC (walled all round), or nil. For a non-directional hide.
@@ -1634,8 +1652,7 @@ function xcombat.get_safe_cover(npc, opts)
     local cover = npc:safe_cover(npc:position(), opts.radius, opts.min_dist or COVER_MIN_DIST)
     if not cover then return nil end
     local vid = cover:level_vertex_id()
-    local owner = db.used_level_vertex_ids[vid]
-    if owner and owner ~= opts.owner_id then return nil end
+    if not _is_cover_free(vid, opts.owner_id) then return nil end
     local dir = vector()
     for i = 0, SAFE_DIRS - 1 do
         local angle = i * SAFE_ARC
@@ -1648,7 +1665,7 @@ end
 --- Fans headings at full length, re-fans at half length (the boxed-in case), then takes the farthest CLEAR partial; nil when fully walled.
 --- @safety SAFE - nil when no clear lane validates along away_dir at all
 --- @cost O(n) headings | up to 2*(2*max_spread/arc + 1) (vertex_in_direction + accessible + raycast)
---- @src xray/level_script.cpp:410 (vertex_in_direction)
+--- @src xray/level_script.cpp:419 (vertex_in_direction)
 --- @param npc game_object
 --- @param away_dir vector unit direction away from the danger
 --- @param distance_m number required clear-lane length in metres
@@ -1661,20 +1678,13 @@ function xcombat.find_free_lane(npc, away_dir, distance_m, arc_deg, max_spread_d
         return _find_toward(npc, own, away_dir, distance_m)
     end
     local npc_pos = npc:position()
-    local offset_deg = 0
-    while offset_deg <= max_spread_deg do
-        local vid = _find_lane_offset(npc, own, npc_pos, away_dir, offset_deg, distance_m)
-        if vid then return vid end
-        offset_deg = offset_deg + arc_deg
-    end
+    local lane = { own_lvid = own, npc_pos = npc_pos, away_dir = away_dir, arc_deg = arc_deg, max_spread_deg = max_spread_deg }
+    local vid = _find_lane_fan(npc, lane, distance_m)
+    if vid then return vid end
     local half_m = distance_m * 0.5
     if half_m >= STEP_DECREMENT_M then
-        offset_deg = 0
-        while offset_deg <= max_spread_deg do
-            local vid = _find_lane_offset(npc, own, npc_pos, away_dir, offset_deg, half_m)
-            if vid then return vid end
-            offset_deg = offset_deg + arc_deg
-        end
+        vid = _find_lane_fan(npc, lane, half_m)
+        if vid then return vid end
     end
     return _find_toward_clear(npc, own, npc_pos, away_dir, distance_m)
 end
@@ -1717,23 +1727,13 @@ end
 --- @param vid number desired destination vertex id
 --- @return number the vertex the NPC was actually sent to
 function xcombat.set_destination(npc, vid)
-    if not vid or vid >= INVALID_LVID then
-        local own = npc:level_vertex_id()
-        npc:set_dest_level_vertex_id(own)
-        return own
+    local dest = vid
+    if dest and dest < INVALID_LVID and not npc:accessible(dest) then
+        dest = npc:accessible_nearest(level.vertex_position(dest), VEC_ZERO)
     end
-    if not npc:accessible(vid) then
-        local nvid = npc:accessible_nearest(level.vertex_position(vid), VEC_ZERO)
-        if not nvid or nvid >= INVALID_LVID then
-            local own = npc:level_vertex_id()
-            npc:set_dest_level_vertex_id(own)
-            return own
-        end
-        npc:set_dest_level_vertex_id(nvid)
-        return nvid
-    end
-    npc:set_dest_level_vertex_id(vid)
-    return vid
+    if not dest or dest >= INVALID_LVID then dest = npc:level_vertex_id() end
+    npc:set_dest_level_vertex_id(dest)
+    return dest
 end
 
 --- True when the NPC has reached its movement destination - the committed-maneuver arrival check.
@@ -1867,7 +1867,7 @@ end
 --- INSTANT-EXIT: cancelled the frame the player decides to fire, so never treat it as a multi-second window.
 --- @safety SAFE - a pure engine state read, boolean by construction
 --- @cost O(1) | 1 luabind trivial (actor_moving_state field read) + pure Lua bit test
---- @src xray/level_script.cpp:2617 (actor_moving_state), anomaly/_g.script actor_move_states (mcSprint)
+--- @src xray/level_script.cpp:2168,3466 (actor_moving_state), anomaly/_g.script actor_move_states (mcSprint)
 --- @return boolean true while the actor sprints
 function xcombat.is_actor_sprinting()
     return bit_and(level.actor_moving_state(), actor_move_states.mcSprint) ~= 0
@@ -1876,7 +1876,7 @@ end
 --- True while the actor climbs a ladder - the weapon is away for the whole climb, and there is no instant exit.
 --- @safety SAFE - a pure engine state read, boolean by construction
 --- @cost O(1) | 1 luabind trivial (actor_moving_state field read) + pure Lua bit test
---- @src xray/level_script.cpp:2617 (actor_moving_state), anomaly/_g.script actor_move_states (mcClimb)
+--- @src xray/level_script.cpp:2168,3466 (actor_moving_state), anomaly/_g.script actor_move_states (mcClimb)
 --- @return boolean true while the actor climbs
 function xcombat.is_actor_climbing()
     return bit_and(level.actor_moving_state(), actor_move_states.mcClimb) ~= 0
@@ -1958,8 +1958,8 @@ end
 --- Enclosure state at a position: "underground" (the engine's whole-level flag), else "indoor" (is_indoor raycast), else "outdoor".
 --- A below-ground spot on a surface level reads "indoor", not "underground" - no per-spot depth signal exists.
 --- @safety SAFE - GetEvent nil-safe (returns nil when unset), is_indoor nil-safe on pos
---- @cost O(1) | 1 luabind (GetEvent) on an underground level; + the is_indoor raycast (<=5 ray_pick) on surface
---- @src anomaly/level_weathers.script(129) SetEvent("underground", level not in the atmosfear-weather set)
+--- @cost O(1) | 0 luabind on an underground level (GetEvent is a Lua table read); + the is_indoor raycast (<=5 ray_pick) on surface
+--- @src anomaly/level_weathers.script(129) SetEvent("underground", level not in the atmosfear-weather set), anomaly/_g.script(2738-2742) GetEvent
 --- @src xray via xcombat.is_indoor (rqtStatic roof+wall raycast)
 --- @param pos vector world position
 --- @return string "outdoor" | "indoor" | "underground"
@@ -1979,8 +1979,7 @@ end
 --- @return boolean true if reserved by this owner
 function xcombat.register_cover(lvid, owner_id)
     if not lvid or lvid >= INVALID_LVID then return false end
-    local owner = db.used_level_vertex_ids[lvid]
-    if owner and owner ~= owner_id then return false end
+    if not _is_cover_free(lvid, owner_id) then return false end
     db.used_level_vertex_ids[lvid] = owner_id
     return true
 end

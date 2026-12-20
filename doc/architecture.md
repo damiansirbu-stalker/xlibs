@@ -449,7 +449,7 @@ local valid = xlevel.is_valid_lvid(se_obj)
 - `is_valid_lvid(se_obj)` - Check level vertex validity (0xFFFFFFFF = invalid)
 - `is_surge()` - True while a surge or psi-storm is underway (pure Lua module reads via xr_conditions.surge_started)
 - `find_ray_hit(pos, dir, range, flags)` - One ray against the level's collision set through one shared `ray_pick`: distance, normal and object of the first hit, or nil. A hit at or under 1 mm counts as none.
-  `xcombat` and `xprops` cast through it. The normal is a zero vector for an object hit and nil on exes before 2026.4.13, where `get_normal` is probed once per Lua state.
+  `xprops` and xcombat's enclosure reads cast through it. xcombat's line, shot and sight rays keep their own `ray_pick`: they read the distance alone, and `is_in_sight` skips both bodies. The normal is a zero vector for an object hit and nil on exes before 2026.4.13, where `get_normal` is probed once per Lua state.
 
 ### xsmart.script - Smart Terrain Queries
 
@@ -583,9 +583,9 @@ Sound wrap:
 The override is written only once the play has a voice, since `set_range` does nothing without one and builds before release 2026.11.21 crash on the distance setters then.
 
 Vanilla's Lua channel loop (`sound_ambient.script:119-165`) keeps its math inside `update_ambient` with no callable form, so xsound holds the one cited copy that DiegeticDread, DiegeticAmbience and TestZone call.
-`compute_sound_dist(min_dist, max_dist, is_underground)` rolls `math.random(low_end, max_dist) / 2`, low_end the band's middle above ground and its min underground, clamped to the max.
-`compute_sound_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume, is_underground)` is the indoor table times the slider the caller passes.
-Both read the current level's underground flag unless the caller passes the flag of the level that plays the channel, as a tool does for a channel of another level.
+`compute_sound_dist(min_dist, max_dist, opts)` rolls `math.random(low_end, max_dist) / 2`, low_end the band's middle above ground and its min underground, clamped to the max.
+`compute_sound_pos(dist, height)` places it on a random whole-degree bearing from the actor, and `compute_channel_volume(channel, ambient_volume, opts)` is the indoor table times the slider the caller passes.
+Both read the current level's underground flag unless the caller passes `opts.is_underground` for the level that plays the channel, as a tool does for a channel of another level.
 `get_channel_index()` walks `environment\sound_channels.ltx` once per Lua state, the root the engine opens, so the includes merge and a DLTX overlay applies (`dltx.md`, the root-file rule).
 It holds `channels[name]` (`sounds` as listed, `ambient\no_sound` kept as vanilla picks it, `min_dist`, `max_dist`, height, indoor, periods, with defaults for a missing key) and `owners[key]`, the channels that list each file.
 `read_active_channels(level_name, ambient)` is the channel list vanilla's loop rotates, repeats and undefined names dropped. A per-hour cache stays with the caller.

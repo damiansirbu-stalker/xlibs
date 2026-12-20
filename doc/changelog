@@ -28,10 +28,10 @@
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
+    - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
 
   xlibs
     - Removed find_update, which no mod called.
-    - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
     - Changed run_update_check to take an opts table. A check that asks even when this launch already did passes { force = true }.
 
   xlevel
@@ -42,7 +42,7 @@
     - Changed the sound names to the ones X-Ray and Anomaly use. parse_blob is parse_ogg_comment, and it returns min_distance, max_distance, base_volume and max_ai_distance.
       A profile from get_meta holds base_volume, min_distance and max_distance in place of bv, mn and mx. A channel record lists its files under sounds, not pool.
       compute_spawn_dist and compute_spawn_pos are compute_sound_dist and compute_sound_pos, and get_ambient_state is get_curr_ambient.
-    - Added an optional underground flag to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
+    - Added an is_underground option to compute_sound_dist and compute_channel_volume. A tool rolls a channel as the level that plays it does, not the level the player stands on.
     - Added register_producer and find_producer. A mod registers how it plays its own sounds, and a tool such as SoundTool plays them the same way.
       find_producer returns the producer's name as a second value and leaves the table the mod returned untouched.
     - Fixed load_meta raising on a row whose key is not a string. It skips that row.
