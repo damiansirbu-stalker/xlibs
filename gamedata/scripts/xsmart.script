@@ -170,6 +170,24 @@ end
 
 -- Per-smart predicate for find_first_smart; cheapest filters first.
 -- @cost O(1) | 0-1 luabind (xlevel.get_level_id cached after first lookup; filter caller-provided)
+-- The faction test the finders run: any of a set, the one faction, or none without factions.
+-- @cost O(1) | 0 luabind
+local function _get_factions_check(factions)
+    if not factions then return nil end
+    if type(factions) == "table" then return _can_accept_any end
+    return can_accept_faction
+end
+
+-- True when an online binder's object stands within r2 (squared metres) of pos; a binder mid net_destroy has no object.
+-- @cost O(k) binders | per binder: 1 luabind trivial (object:position) + distance_to_sqr inline
+local function _has_binder_within(binders, pos, r2)
+    for _, binder in pairs(binders) do
+        local obj = binder.object
+        if obj and pos:distance_to_sqr(obj:position()) < r2 then return true end
+    end
+    return false
+end
+
 local function _is_smart_match(smart, exclude_id, factions, factions_check, level_id, filter)
     if not smart or _live[smart.id] then return false end
     if exclude_id and smart.id == exclude_id then return false end
@@ -617,17 +635,7 @@ end
 --- @return boolean True if smart within 50m of any online hazard field
 function has_hazard_anomaly(smart)
     if not smart then return false end
-    local smart_pos = smart.position
-    if not smart_pos then return false end
-    local fields = bind_anomaly_field and bind_anomaly_field.fields_by_names
-    if not fields then return false end
-    for _, binder in pairs(fields) do
-        local obj = binder.object
-        if obj and smart_pos:distance_to_sqr(obj:position()) < ANOMALY_RADIUS_SQR then
-            return true
-        end
-    end
-    return false
+    return is_hazard_anomaly_near(smart.position)
 end
 
 --- Check if a WORLD POSITION is near an online HAZARD anomaly field - the pos-based twin of has_hazard_anomaly.
@@ -642,12 +650,7 @@ end
 function is_hazard_anomaly_near(pos, radius)
     local fields = pos and bind_anomaly_field and bind_anomaly_field.fields_by_names
     if not fields then return false end
-    local r2 = (radius or 50) * (radius or 50)
-    for _, binder in pairs(fields) do
-        local obj = binder.object
-        if obj and pos:distance_to_sqr(obj:position()) < r2 then return true end
-    end
-    return false
+    return _has_binder_within(fields, pos, radius and radius * radius or ANOMALY_RADIUS_SQR)
 end
 
 --- Check if a smart terrain is within 50m of any online ARTEFACT anomalous zone (where artefacts spawn).
@@ -660,16 +663,7 @@ end
 --- @return boolean True if smart within 50m of any online artefact zone
 function has_artefact_anomaly(smart)
     if not smart then return false end
-    local smart_pos = smart.position
-    if not smart_pos then return false end
-    if not db.anomaly_by_name then return false end
-    for _, binder in pairs(db.anomaly_by_name) do
-        local obj = binder.object
-        if obj and smart_pos:distance_to_sqr(obj:position()) < ANOMALY_RADIUS_SQR then
-            return true
-        end
-    end
-    return false
+    return is_artefact_anomaly_near(smart.position)
 end
 
 --- Check if a WORLD POSITION is near an online ARTEFACT anomalous zone - the pos-based twin of has_artefact_anomaly.
@@ -684,12 +678,7 @@ end
 function is_artefact_anomaly_near(pos, radius)
     local zones = pos and db.anomaly_by_name
     if not zones then return false end
-    local r2 = (radius or 50) * (radius or 50)
-    for _, binder in pairs(zones) do
-        local obj = binder.object
-        if obj and pos:distance_to_sqr(obj:position()) < r2 then return true end
-    end
-    return false
+    return _has_binder_within(zones, pos, radius and radius * radius or ANOMALY_RADIUS_SQR)
 end
 
 --- Get the nearest smart terrain to the actor from the engine-maintained nearest_to_actor_smart table (zero search cost).
@@ -818,13 +807,10 @@ function get_declared_factions(smart)
     local cached = _factions_cache[smart.id]
     if cached then return cached end
     local result = {}
-    if not smart.props then
-        _factions_cache[smart.id] = result
-        return result
-    end
-    for i = 1, #STALKER_FACTIONS do
+    local props = smart.props
+    for i = 1, props and #STALKER_FACTIONS or 0 do
         local faction = STALKER_FACTIONS[i]
-        local val = smart.props[faction]
+        local val = props[faction]
         if val and val > 0 then
             result[faction] = true
         end
@@ -1028,10 +1014,7 @@ function find_smart(pos, opts)
     local exclude_id = opts.exclude_id
     local factions = opts.factions
     local filter = opts.filter
-    local factions_check
-    if factions then
-        if type(factions) == "table" then factions_check = _can_accept_any else factions_check = can_accept_faction end
-    end
+    local factions_check = _get_factions_check(factions)
     local min_dist_sqr = -1
     if opts.min_distance then min_dist_sqr = opts.min_distance * opts.min_distance end
     local max_dist_sqr = math.huge
@@ -1063,10 +1046,7 @@ function find_first_smart(opts)
     local pool = opts.source or (SIMBOARD and SIMBOARD.smarts_by_names)
     if not pool then return nil end
     local factions = opts.factions
-    local factions_check
-    if factions then
-        if type(factions) == "table" then factions_check = _can_accept_any else factions_check = can_accept_faction end
-    end
+    local factions_check = _get_factions_check(factions)
     for _, smart in pairs(pool) do
         if _is_smart_match(smart, opts.exclude_id, factions, factions_check, opts.level_id, opts.filter) then
             return smart
