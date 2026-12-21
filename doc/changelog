@@ -28,6 +28,7 @@
       A mod sends a squad there, and the smart's job stands a man on the point, facing what the mod names, such as a trader behind his counter.
     - Changed the smart finders to skip live smarts. A squad at a live smart counts as standing in the smart the live smart serves.
     - Fixed get_declared_factions keeping a removed live smart's answer for the next smart that took its id. It now reads the smart's own settings each time.
+    - Fixed get_faction_count answering from a count up to a minute old. It counts the squads stationed now, once per frame, so the checks of one decision share one count.
 
   xsquad
     - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.
