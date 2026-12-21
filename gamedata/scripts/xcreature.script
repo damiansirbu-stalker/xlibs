@@ -99,7 +99,7 @@ end
 -- Per-NPC weak-key cache: clsid (and so species) is invariant for a server entity's lifetime; false sentinel for a nil result.
 local _species_cache = setmetatable({}, { __mode = "k" })
 
--- Weak-key cache of the fixed scripted identity, so entries drop when the object is GC'd; companion status is never cached.
+-- The scripted identity per game object, fixed for its life (anomaly story_objects.script:6-23); weak keys, and companion status is read live.
 local _unscriptable_cache = setmetatable({}, { __mode = "k" })
 
 -- Vanilla's per-NPC companion info portion (axr_companions.script:345,388,418).
@@ -288,25 +288,18 @@ function is_monster_faction(faction)
     return faction ~= nil and _is_monster_faction[faction] == true
 end
 
--- Per-squad weak-key cache over the squad -> commander -> species chain; safe because mutant squads are species-pure.
-local _squad_species_cache = setmetatable({}, { __mode = "k" })
-
---- Get the mutant species from any entity: squads resolve through the commander chain, NPCs by clsid + section fallback, both cached.
+--- Get the mutant species from any entity: a squad reads its current commander's, an NPC its own by clsid + section fallback, kept per NPC.
 --- Returns nil for stalkers (player_id fast reject), non-mutants, and unrecognized entities.
 --- @safety SAFE - nil-guarded throughout
---- @cost O(1) | 0 luabind cached or stalker fast-reject; 5 luabind on miss for mutant squad (clsid + commander_id + alife_object + cmd:clsid)
---- @src anomaly/_g.script(2833-2866), anomaly/ui_mutant_loot.script(34-54)
+--- @cost O(1) | 0 luabind on the stalker fast reject; a mutant squad 3 luabind (clsid + commander_id + alife_object) + the NPC's kept species
+--- @src anomaly/_g.script(2833-2866), anomaly/ui_mutant_loot.script(34-54), xray/alife_online_offline_group.cpp(380-385) (the commander)
 --- @param input number|userdata Entity ID or object
 --- @return string|nil Species name ("bloodsucker", "dog", "lurker", etc.)
 function get_mutant_species(input)
     local se = _get_mutant_candidate(input)
     if not se then return nil end
-    local cached = _squad_species_cache[se]
-    if cached ~= nil then return cached or nil end
     local npc_se = _get_mutant_npc_se(se)
-    local species = npc_se and _resolve_npc_species(npc_se)
-    if species then _squad_species_cache[se] = species end
-    return species
+    return npc_se and _resolve_npc_species(npc_se) or nil
 end
 
 --- Get the mutant variant (full NPC section) from any entity: the commander's section_name for squads, the entity's for NPCs.

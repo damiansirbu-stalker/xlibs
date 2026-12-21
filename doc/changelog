@@ -11,6 +11,7 @@
       It changes only those steps, so another mod's edit of the same animation stays.
 
   xcreature
+    - Fixed get_mutant_species keeping a squad's first answer. A squad of mixed species, such as a controller with dogs, now reads as the species of the mutant leading it now, and the answer changes when the leader dies.
     - Added iterate_task_givers. It walks the givers of the tasks still running, so a mod checking whether a stalker hands out a task reads the same list xlibs protects squads by.
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
@@ -26,6 +27,10 @@
     - Added live smarts. A mod places a real smart terrain at a point, removes it when done, and can tell it from the game's smarts.
       A mod sends a squad there, and the smart's job stands a man on the point, facing what the mod names, such as a trader behind his counter.
     - Changed the smart finders to skip live smarts. A squad at a live smart counts as standing in the smart the live smart serves.
+    - Fixed get_declared_factions keeping a removed live smart's answer for the next smart that took its id. It now reads the smart's own settings each time.
+
+  xsquad
+    - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.

@@ -115,6 +115,7 @@ local name = xcreature.get_name(entity_id)
 - `iterate_online_traders()` - Iterator over the online trader-class NPCs, Sidorovich and the Forester, which `db.OnlineStalkers` never lists (`db.script:73`).
 - `start_trader_hook()` - Wraps `db.add_obj` and `db.del_obj` to keep that set current. A consumer calls it at `on_game_start`, before any object spawns.
 - `get_mutant_species(input)` - Base species string from any entity ("bloodsucker", "dog"). Handles modded exe clsid reuse via section prefix, with a player_id fast reject for stalkers.
+  A squad reads its current commander's species: 40 of 240 vanilla mutant squads mix species, so the answer changes when the commander dies. An NPC's own species is kept, since its clsid never changes.
 - `get_mutant_variant(input)` - Full NPC variant section ("bloodsucker_red_strong", "dog_weak_brown")
 - `is_companion(input)` - The player's companion now: vanilla's `npcx_is_companion` flag read through `alife():has_info`, so it holds online and offline (`xr_motivator.script:152-156` rebuilds it on every spawn). The squad form is `xsquad.is_companion`.
 - `is_wounded(npc, id)` - Down in vanilla's wounded state, `IsWounded`'s answer with the deciding `pstor.wounded_state` read first.
@@ -144,7 +145,7 @@ xsquad.release_squad(squad)
 - `get_member_squad(npc_id)` - Get squad containing NPC
 - `get_community(squad)` - Raw community id (faction key), untranslated. Use for keying/comparison. The translated `get_community_name` is display-only
 - `get_community_name(squad)` - Translated community name (safe, never nil)
-- `is_permanent_squad(squad)` - Static identity check (story, trader, named_npc, empty), cached
+- `is_permanent_squad(squad)` - Permanent identity check (story, trader, named_npc, empty). The story id is kept per squad, fixed from register to unregister; the trader and named_npc identity follows the commander, the lowest member id, and is read live, since he changes when he dies
 - `has_active_role(squad)` - Dynamic role check (task_giver, companion)
 - `is_task_target(squad)` - Task target check (task_squads hash + current_target objective id + bounty/hostage member fallback)
 - `get_task_targets()` - Per-frame-cached set {[id]=true} of active tasks' current_target objective ids, for entity-level protection lookups (e.g. an online guard's orphan path)

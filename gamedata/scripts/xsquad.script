@@ -15,7 +15,7 @@ local DEFAULT_MAX_SQUADS = 3
 -- Skip reason returned by _is_base_valid when a squad is protected from release.
 local FLAG_PROTECTED = "protected"
 
--- Static cache: story_id, trader, named_npc never change within a session (weak keys, GC-safe).
+-- The story id per squad, fixed from register to unregister (anomaly axr_main.script:363-390); the commander's identity is read live.
 local _static_cache = setmetatable({}, { __mode = "k" })
 
 local function _EMPTY_ITER() return nil end
@@ -115,8 +115,8 @@ local function _check_static_identity(se_cmd, sec)
     return nil
 end
 
--- Check all permanent (session-immutable) protection reasons, cached; story-id check first (no commander needed).
--- @cost O(1) cached | uncached: story_id 0 luabind + commander resolve 3 luabind + clsid+community 2 luabind
+-- Check every permanent protection reason: the story id, cached for the squad's life, then the commander's identity, read live.
+-- @cost O(1) on a cached story id | else: story_id 0 luabind + commander resolve 3 luabind + clsid+community 2 luabind
 local function _check_permanent(squad)
     if not squad then return true, "nil_squad" end
     if squad:clsid() ~= CLSID_SQUAD then return true, "not_squad" end
@@ -131,10 +131,7 @@ local function _check_permanent(squad)
     if cmd_id == INVALID_ENTITY_ID then return true, "empty_squad" end
     if se_cmd then
         local kind = _check_static_identity(se_cmd, sec)
-        if kind then
-            _static_cache[squad] = {kind, sec}
-            return true, kind, sec
-        end
+        if kind then return true, kind, sec end
     end
     return false, nil, nil, cmd_id, sec
 end
@@ -297,9 +294,9 @@ function get_commander_name(squad)
     return nil
 end
 
---- Check if squad has permanent protected identity (story, trader, named NPC, empty). Cached per squad object (weak keys, GC-safe).
+--- Check if squad has permanent protected identity (story, trader, named NPC, empty); the story id is kept per squad, the commander read live.
 --- @safety SAFE - returns true for nil (fail-safe), alife_object returns nil for invalid
---- @cost O(1) cache hit | uncached 4-5 luabind mixed weights (story_id, commander_id, alife_object, section_name, clsid, community)
+--- @cost O(1) on a story squad | else 4-5 luabind mixed weights (story_id, commander_id, alife_object, section_name, clsid, community)
 --- @src anomaly/_g.script(2692) get_object_story_id
 --- @param squad se_squad Squad server object
 --- @return boolean True if permanent (nil squad returns true for safety)
@@ -405,7 +402,7 @@ end
 --- Check all protection guards with shared commander context, cheapest first: exclude_filter, scripted, permanent, active_role, task_target.
 --- Each guard is toggled by an opts flag; the commander resolution is shared across the permanent and active_role checks.
 --- @safety SAFE - nil-guarded, returns true for nil squad (fail-safe)
---- @cost O(1) cached | 0 luabind (cache hit) or 4-5 luabind medium (miss: alife_object, clsid, community)
+--- @cost O(1) | 0 luabind on a story squad, else 4-5 luabind medium (alife_object, clsid, community)
 --- @src xray/alife_object_registry_inline.h, anomaly/_g.script
 --- @param squad se_squad Squad server object
 --- @param opts table { exclude_filter, exclude_filter_reason, exclude_scripted, exclude_permanent, exclude_active_role, exclude_task_target }

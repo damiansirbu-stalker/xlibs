@@ -12,7 +12,6 @@ local STALKER_FACTIONS = {
     "bandit", "dolg", "ecolog", "freedom", "killer", "army",
     "monolith", "stalker", "csky", "zombied", "greh", "isg", "renegade",
 }
-local _factions_cache = {}
 local _section_faction_cache = {}
 local _npc_max_cache = {}
 local _npc_range_cache = {}
@@ -794,20 +793,17 @@ function get_section_range(section)
     return low, high
 end
 
---- Get the stalker factions declared in a smart terrain's props: {[faction]=true} from STALKER_FACTIONS keys with value >0, cached per smart.id.
+--- Get the stalker factions declared in a smart terrain's props: {[faction]=true} from STALKER_FACTIONS keys with value >0, read on every call.
 --- Use can_accept_faction for the engine Tier 1 routing question (all/all_stalker fallbacks); use this for the literal declaration set.
 --- @scope global - smart.props from simulation_objects_props.ltx
 --- @safety SAFE - pure Lua table reads (no luabind), nil-guarded
---- @cost O(13) factions first call, O(1) cached | 0 luabind (props is a pure Lua table from LTX parse)
+--- @cost O(13) factions | 0 luabind (props is a pure Lua table from LTX parse)
 --- @src anomaly/simulation_objects.script(117), anomaly/smart_terrain.script(1534)
 --- @param smart smart_terrain Smart terrain to check
 --- @return table Faction set {[faction]=true, ...} or empty table
 function get_declared_factions(smart)
-    if not smart then return {} end
-    local cached = _factions_cache[smart.id]
-    if cached then return cached end
     local result = {}
-    local props = smart.props
+    local props = smart and smart.props
     for i = 1, props and #STALKER_FACTIONS or 0 do
         local faction = STALKER_FACTIONS[i]
         local val = props[faction]
@@ -815,7 +811,6 @@ function get_declared_factions(smart)
             result[faction] = true
         end
     end
-    _factions_cache[smart.id] = result
     return result
 end
 
