@@ -39,7 +39,7 @@
 
   xlibs
     - Removed find_update, which no mod called.
-    - Changed run_update_check to take an opts table. A check that asks even when this launch already did passes { force = true }.
+    - Changed run_update_check to take an opts table. A check that asks past this launch's checked and offline marks passes { skip_launch_marks = true }.
 
   xlevel
     - Fixed the New Levels maps missing from DANGER_TIER: Town Yuzhniy 2, and Promzona, Grimwood, Collaider and Bunker A1 3, each the median tier of the maps it connects to.

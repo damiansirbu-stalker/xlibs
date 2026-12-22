@@ -126,8 +126,8 @@ local function _collect_manifests()
 end
 
 -- The time left for one check: a click's own budget, or what remains of this load's shared one.
-local function _get_check_budget_ms(force)
-    if force then return CLICK_BUDGET_MS end
+local function _get_check_budget_ms(skip_launch_marks)
+    if skip_launch_marks then return CLICK_BUDGET_MS end
     _load_deadline = _load_deadline or (os_clock() + LOAD_BUDGET_MS / 1000)
     return math_floor((_load_deadline - os_clock()) * 1000)
 end
@@ -177,19 +177,19 @@ function is_compatible(required)
 end
 
 --- Determine whether a newer release of one mod exists: one GitHub request, stored in the mod's own <name>_update.txt.
---- A save load runs it once per launch within the load's shared 5 s budget; opts.force (the button) always asks, within its own 5 s.
+--- A save load runs it once per launch within the load's shared 5 s budget; opts.skip_launch_marks (the button) always asks, within its own 5 s.
 --- @src xray/xrGame/level_script.cpp:1376,3646 (game.translate_string), xlibs/xnet.script run_request (GET /repos/{owner}/{repo}/releases/latest)
 --- @safety SAFE - xnet contains every network failure; a failure comes back as the message text.
 --- @cost 1 blocking HTTPS request (about 0.5 s measured; at most the time left in the budget) + 2 small file reads + 1 to 2 writes | 0 when skipped
 --- @param manifest table { name, version, moddb } - a manifest without moddb is never checked
---- @param opts table|nil { force = true to ask even when this launch already did }
+--- @param opts table|nil { skip_launch_marks = true to ask past this launch's checked and offline marks, within its own budget }
 --- @return string|nil the result for the player, nil for a mod with no moddb page
 --- @return string|nil the outcome for a trace: checked, same_launch, offline or no_network
 --- @return number|nil the HTTP status when it asked GitHub
 --- @return string|nil the failure's string id
 function run_update_check(manifest, opts)
     if not (manifest and manifest.name and manifest.version and manifest.moddb) then return nil end
-    local force = opts and opts.force
+    local skip_launch_marks = opts and opts.skip_launch_marks
     if not (xnet and xnet.is_ready and xnet.is_ready()) then
         return _format_text(ST_FAILED, game.translate_string(ST_NO_NETWORK)), OUTCOME_NO_NETWORK, nil, ST_NO_NETWORK
     end
@@ -198,10 +198,10 @@ function run_update_check(manifest, opts)
     local shared = is_xlibs and state or _read_update_file(XLIBS_MANIFEST.name)
     local outcome = OUTCOME_SAME_LAUNCH
     local reason, code
-    if not force and _is_same_launch(shared.offline) and not _is_same_launch(state.checked) then outcome = OUTCOME_OFFLINE end
-    if force or not (_is_same_launch(state.checked) or _is_same_launch(shared.offline)) then
+    if not skip_launch_marks and _is_same_launch(shared.offline) and not _is_same_launch(state.checked) then outcome = OUTCOME_OFFLINE end
+    if skip_launch_marks or not (_is_same_launch(state.checked) or _is_same_launch(shared.offline)) then
         outcome = OUTCOME_CHECKED
-        reason, code = _save_release_check(manifest, state, shared, _get_check_budget_ms(force))
+        reason, code = _save_release_check(manifest, state, shared, _get_check_budget_ms(skip_launch_marks))
         if reason then return _format_text(ST_FAILED, game.translate_string(reason)), outcome, code, reason end
     end
     if state.tag and _is_newer(state.tag, manifest.version) then
@@ -219,7 +219,7 @@ end
 --- @param gui userdata|nil the UI_MCM instance the button passes
 --- @return string|nil, string|nil, number|nil, string|nil what run_update_check returned, for the caller's trace
 function show_update_check(manifest, gui)
-    local msg, outcome, code, reason = run_update_check(manifest, { force = true })
+    local msg, outcome, code, reason = run_update_check(manifest, { skip_launch_marks = true })
     if not msg then return end
     if gui and gui.owner and gui.owner.SetMsg then gui.owner:SetMsg(msg, TIP_MS / 1000) end
     if gui and gui.On_Cancel then gui:On_Cancel() end

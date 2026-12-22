@@ -865,8 +865,8 @@ Static tables keyed by section or smart name, read at call time.
 
 - `get_version()` - Version string (e.g. "1.2.3")
 - `is_compatible(required)` - Semver check: same major, actual >= required
-- `run_update_check(manifest, opts)` - Whether a newer release of one mod exists: one GitHub request (`damiansirbu-stalker/<name>`), stored, and `opts.force` asks even when this launch already did. Returns the message for the player
-- `show_update_check(manifest, gui)` - The Check for update button: runs the check with `opts.force`, closes MCM, and shows the answer on the menu's message line and as a tip in game
+- `run_update_check(manifest, opts)` - Whether a newer release of one mod exists: one GitHub request (`damiansirbu-stalker/<name>`), stored, and `opts.skip_launch_marks` asks past this launch's checked and offline marks, within its own 5 s budget. Returns the message for the player
+- `show_update_check(manifest, gui)` - The Check for update button: runs the check with `opts.skip_launch_marks`, closes MCM, and shows the answer on the menu's message line and as a tip in game
 - `get_manifest()` - The xlibs manifest, which lets xlibs check itself like a mod
 - `show_update_news()` - The day's PDA message listing every mod with a newer release, posted once a day
 - `get_update_status(manifest)` - The text and state (newer, current, offline, unchecked) of a mod's stored check, for the update line in its MCM. It never makes a request
@@ -881,7 +881,7 @@ Every load and level change builds a fresh Lua VM. The launch is therefore the p
 Each mod keeps its state in a separate file on the appdata root, `<name>_update.txt` (`alifeplus_update.txt`), with its release `tag` and the launch it was `checked`.
 `xlibs_update.txt` holds the tag and check of xlibs, plus two marks xlibs keeps for every mod.
 `offline` is the launch that found no network, and `notified` is the day of the last PDA message.
-A reply with no status code marks the launch offline and skips the rest of its automatic checks. A forced check that succeeds clears the mark.
+A reply with no status code marks the launch offline and skips the rest of its automatic checks. A check that skips the launch marks and succeeds clears the mark.
 403 or 429 reads as GitHub's limit, 404 or a tag that is not x.y.z as no release, and any other failure as GitHub unavailable.
 The update line under the compatibility line at the foot of the mod's MCM page shows the stored check.
 The gates no longer post the PDA message. `show_update_news` and its `notified` mark stay on Damian's order of 2026-12-20, marked above the function, while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load, and go once those three are released again.
