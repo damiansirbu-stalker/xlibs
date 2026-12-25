@@ -589,7 +589,7 @@ end
 local SCRIPT_STALKER = clsid.script_stalker
 
 --- Iterator over online stalkers yielding (id, obj) pairs: db.OnlineStalkers kept to the script_stalker class vanilla fills it with.
---- Modded exes from 2026-12-03 list the actor there too, and vanilla del_stalker can leave a stale id; neither is yielded.
+--- The 2026.12.19 exe and the ST line list the actor too (fixed in 2026.12.21), and vanilla del_stalker can leave a stale id; neither is yielded.
 --- @safety SAFE - obj resolved through db.storage and nil-guarded before the class read
 --- @cost O(n) online stalkers, about 33 on a busy level | 1 luabind trivial each (clsid)
 --- @src anomaly/db.script(70-76,142-165) add_obj, add_stalker, del_stalker; modded-exes/aaaa_script_fixes_mp.script(1390-1398) the spawn-callback fill
