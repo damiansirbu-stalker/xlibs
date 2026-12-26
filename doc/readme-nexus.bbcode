@@ -87,7 +87,7 @@ GitHub sees your IP address and the names of the mods it checks. Each request ca
 Coexists with everything. A pure library with no gameplay of its own.
 At game start only xlog (save and level-change flush callbacks plus a periodic flush timer) and the update check run, and everything else stays dormant until a mod calls it.
 [line]
-[b]How It's Built[/b]
+[b]How It Is Built[/b]
 
 Although it started from work by Demonized, Alundaio, and Tronex, the current code and patterns are original, reverse-engineered from X-Ray and drawn from the best Lua and systems libraries.
 The design is strict inversion of control. Every module is state plus handlers, and the caller wires them at its composition root.

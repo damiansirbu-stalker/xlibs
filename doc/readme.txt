@@ -110,7 +110,7 @@ Compatibility:
 Coexists with everything. A pure library with no gameplay of its own.
 At game start only xlog (save and level-change flush callbacks plus a periodic flush timer) and the update check run, and everything else stays dormant until a mod calls it.
 
-How It's Built:
+How It Is Built:
 
 Although it started from work by Demonized, Alundaio, and Tronex, the current code and patterns are original, reverse-engineered from X-Ray and drawn from the best Lua and systems libraries.
 The design is strict inversion of control. Every module is state plus handlers, and the caller wires them at its composition root.
