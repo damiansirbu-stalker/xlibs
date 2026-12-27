@@ -165,7 +165,7 @@ xsquad.release_squad(squad)
 ### xcombat.script - Combat AI Primitives
 
 ```lua
-xcombat.set_combat(npc, { fire = xcombat.FIRE, posture = xcombat.CROUCH, movement = xcombat.STILL, aim = enemy })
+xcombat.set_combat(npc, { fire = xcombat.FIRE, posture = xcombat.CROUCH, movement = xcombat.STILL, facing = xcombat.FACE_ENEMY, enemy = enemy })
 xcombat.send_to(npc, xcombat.find_cover(npc, enemy_pos))
 if xcombat.fire_make_sense(npc, enemy) then ... end
 ```
@@ -189,8 +189,10 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
   These are engine beliefs (cover state the planner tracked), nil when there is no planner to ask.
 - `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
 - `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict.
-  Every weapon-up intent sets the sight on `opts.enemy`, so a run with the weapon up keeps his front to the enemy, and STOW faces the path.
-  A listed takeover locks the state manager, so it also applies the state's strap and mental lines itself: the strap of a weapon with a strap bone first, in danger, then the state's mental state.
+  The caller says where he looks, `opts.facing`, `FACE_ENEMY` (the sight on `opts.enemy`) or `FACE_PATH` (the sight on his path); the primitive decides none.
+  A missing facing, and a FIRE or SNIPE intent facing the path, are unsupported combos that return false, since a fire state facing the path fires along the run line.
+  A listed takeover locks the state manager, so it also applies the state's weapon and mental lines itself: the strap of a weapon with a strap bone, in danger, then the state's mental state.
+  A weapon-up state brings a weapon on his back to his hands with `set_item(object.idle)` until the unstrap starts, after a `switch_state(eIdle)` on a weapon in his hands that reads idle. The switch clears the pending flag X-Ray's strap operators can leave set, under which the weapon refuses fire and reload.
   A weapon with no strap bone stays in his hands, since X-Ray's hide of it can hang in the hiding state for ten seconds or more with fire refused.
 - `is_facing(obj, pos, cone)`, `is_in_sight(viewer, target, cone)`, `is_enemy_watching(enemy, target, cone)` - the facing cone, then the eye-to-center line with both bodies skipped and the cone widened by the body's size, then a weapon in hand
 - `has_obstacle_between(a, b)`, `has_shot_obstacle(a, b)`, `has_friendly_lane(npc, a, b, thresh)` - Chest-height object-aware rays.
