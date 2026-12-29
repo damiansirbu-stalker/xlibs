@@ -18,8 +18,8 @@ end
 local _ttl_table_mt = {}
 _ttl_table_mt.__index = _ttl_table_mt
 
-function _ttl_table_mt:_clear_expired()
-    local now = self._clock()
+function _ttl_table_mt:_clear_expired(now)
+    now = now or self._clock()
     if now - self._last_cleanup < self._cleanup_interval then return end
     self._last_cleanup = now
     for key, entry in pairs(self._entries) do
@@ -30,14 +30,32 @@ function _ttl_table_mt:_clear_expired()
     _flush_buf(self._entries, self._total)
 end
 
-function _ttl_table_mt:set(key, value, ttl)
-    self:_clear_expired()
+--- Store a value for ttl seconds, default_ttl when nil; now, when passed, is the caller's reading of the table's own clock, so a hot caller crosses no bridge.
+function _ttl_table_mt:set(key, value, ttl, now)
+    self:_clear_expired(now)
     if self._capacity and self._total[1] >= self._capacity and not self._entries[key] then return false end
     if not self._entries[key] then self._total[1] = self._total[1] + 1 end
     local entry = { value = value }
     local effective_ttl = ttl or self._default_ttl
-    if effective_ttl then entry.expires = self._clock() + effective_ttl end
+    if effective_ttl then entry.expires = (now or self._clock()) + effective_ttl end
     self._entries[key] = entry
+    return true
+end
+
+--- Move a live row's expiry to ttl seconds from now in place, building nothing; false for a missing, unexpiring or lapsed row.
+--- @cost O(1) | 0 luabind with a passed now or os.clock
+--- @param key any row key
+--- @param ttl number|nil seconds from now, default_ttl when nil
+--- @param now number|nil the caller's reading of the table's clock, in seconds
+--- @return boolean true when the row was live and renewed
+function _ttl_table_mt:set_ttl(key, ttl, now)
+    local entry = self._entries[key]
+    if not entry or not entry.expires then return false end
+    local effective_ttl = ttl or self._default_ttl
+    if not effective_ttl then return false end
+    now = now or self._clock()
+    if entry.expires <= now then return false end
+    entry.expires = now + effective_ttl
     return true
 end
 
@@ -51,13 +69,14 @@ end
 --- Pure table lookup, no bridge calls.
 function _ttl_table_mt:has(key) return self._entries[key] ~= nil end
 
---- Calls the clock function for an accurate expiry check.
+--- Calls the clock function for an accurate expiry check, unless the caller passes its own reading of the table's clock.
 --- @param key string
+--- @param now number|nil the caller's reading of the table's clock, in seconds
 --- @return number|nil Remaining seconds, or nil if expired/missing
-function _ttl_table_mt:get_remaining_ttl(key)
+function _ttl_table_mt:get_remaining_ttl(key, now)
     local entry = self._entries[key]
     if not entry or not entry.expires then return nil end
-    local remaining = entry.expires - self._clock()
+    local remaining = entry.expires - (now or self._clock())
     return remaining > 0 and remaining or nil
 end
 

@@ -85,6 +85,14 @@
       It now straps a weapon that has a strap bone, then sets the state's mental state once the weapon is on his back. A panic run plays no strap animation, so the strap comes first.
       A weapon with no strap bone, such as a pistol, stays in his hand. X-Ray's hide of it can hang for ten seconds or more, and he cannot fire until it ends.
     - Changed set_combat to face the enemy it is given with the weapon up and no fire order too. A stalker running with his weapon up kept whatever he had looked at last, often nothing.
+    - Fixed set_combat aiming through walls. A stalker facing an enemy he cannot see aimed at the enemy's real position. He now aims at the spot he remembers the enemy at, and fires there when firing makes sense.
+    - Added get_ammo_in_magazine and get_ammo_mag_size. They read the rounds left in the weapon in his hands and the size of its magazine.
+    - Added start_reload. It orders the weapon in his hands reloaded and refuses while it reloads or when the magazine is full.
+    - Added get_reload_threshold. It reads the share of a magazine below which X-Ray reloads, from the game's setting where the game has it, else half.
+
+  xttltable
+    - Added set_ttl to the TTL table. It renews a row that has not run out, without building a new one.
+    - Added an optional now to set and get_remaining_ttl. A mod that already holds the time passes it and saves a clock call.
 
   xfs
     - Changed read_bytes to read the whole file when given no count, so a tool can compare two files byte for byte.

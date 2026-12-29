@@ -107,6 +107,12 @@ local WEAPON_STRAPPED = "strapped"
 -- The state weapon lines that hold the weapon in his hands, the ones an unsling serves (anomaly/state_lib.script).
 local WEAPON_UP_LINES = { fire = true, sniper_fire = true, unstrapped = true }
 local FACINGS = { [xcombat.FACE_ENEMY] = true, [xcombat.FACE_PATH] = true }
+-- A remembered spot nearer than 0.1 m gives no direction to face.
+local LOOK_POS_MIN_SQR = 0.01
+-- eObjectActionAimForceFull1 (ai_monster_space.h:58); Lua's object table names no such action (script_object_action_script.cpp:20-45).
+local OBJECT_AIM_FORCE_FULL1 = 14
+-- g_ai_reload_threshold's default (ai_stalker_fire.cpp:60), for an exe without the ai_reload_threshold cvar.
+local RELOAD_THRESHOLD = 0.5
 
 -- Indoor raycast geometry: rqtStatic only, so a crate or passing stalker never reads as a wall; cast from chest height.
 local INDOOR_PROBE_Y     = BODY_Y.CHEST
@@ -123,6 +129,10 @@ local ENC_BUILD_M        = 8
 
 -- The engine combat operators worth naming; resolved once at call time (stalker_ids absent at file body).
 local _operators = nil
+-- nil = unprobed; false = the ai_reload_threshold cvar is absent; true = present, read live per call
+local _reload_cvar = nil
+-- Magazine size per weapon section, static config.
+local _mag_size_by_section = {}
 
 -- Generic-scheme operator ids live as module fields, not in xr_actions_id: { module, field, label } rows.
 local SCHEME_OPERATOR_FIELDS = {
@@ -200,13 +210,48 @@ local function _set_committed_sight(npc, aim)
     npc:set_sight(aim, torso_look, fire_object, no_pitch)
 end
 
+-- The spot he remembers an unseen enemy at, nil when he never perceived him (the position is then the world origin) or it lies at his feet.
+-- @cost O(1) | 3 luabind trivial (memory_time, memory_position, position)
+-- @src xray/memory_manager.cpp:249-310 (0 and the origin for an unperceived object), anomaly/state_mgr_direction.script:240-243 (vanilla swaps a zero direction)
+local function _get_look_pos(npc, enemy)
+    if npc:memory_time(enemy) <= 0 then return nil end
+    local pos = npc:memory_position(enemy)
+    if pos:distance_to_sqr(npc:position()) < LOOK_POS_MIN_SQR then return nil end
+    return pos
+end
+
+-- Turn the sight to a remembered spot as state_mgr_direction.turn does, which a locked state manager never runs, so the fire order passes.
+-- @cost O(1) | 3 luabind trivial (id, position, set_sight) + look_object_type's table reads
+-- @src anomaly/state_mgr_direction.script:57-82 (the evaluator), :228-244 (turn), anomaly/state_mgr.script:315-325 (the fire order)
+local function _set_look_sight(npc, pos)
+    local st = db.storage[npc:id()]
+    local sm = st and st.state_mgr
+    local np = npc:position()
+    local dir = vector():set(pos.x - np.x, pos.y - np.y, pos.z - np.z)
+    if sm and state_mgr_direction.look_object_type(npc, sm) then dir.y = 0 end
+    dir:normalize()
+    npc:set_sight(look.direction, dir, true)
+end
+
+-- The sight set_combat leaves him with: his path, the spot he remembers an unseen enemy at, the enemy he sees, or none without an enemy.
+-- @cost O(1) | 2-3 luabind trivial (set_sight and its reads)
+local function _apply_sight(npc, facing, aim, look_pos)
+    if facing == xcombat.FACE_PATH then
+        npc:set_sight(look.path_dir, nil, 0)
+    elseif look_pos then
+        _set_look_sight(npc, look_pos)
+    elseif aim then
+        _set_committed_sight(npc, aim)
+    end
+end
+
 -- The engine's fire discipline: seen fires as asked (the vanilla kill_enemy order), blind consults fire_make_sense, else READY; reload degrades first.
 -- Never gate the seen branch on can_kill_enemy: the engine never does, and normal sight lag would mute most shots.
--- @cost O(1) | 1-2 luabind (reload state) + 1 luabind (see) when seen; + the fire_make_sense reads when blind
+-- @cost O(1) | 1-2 luabind (reload state); + the fire_make_sense reads when blind
 -- @src xray/stalker_combat_actions.cpp:483-496 (seen -> fire), :906-914 (blind fire_make_sense); a fire goal on a reloading weapon cancels the reload
-local function _resolve_fire(npc, requested, enemy)
+local function _resolve_fire(npc, requested, enemy, sees)
     if xcombat.is_reloading(npc) then return xcombat.READY, "reloading" end
-    if enemy and xcombat.can_see(npc, enemy) then return requested, "seen" end
+    if sees then return requested, "seen" end
     if enemy and xcombat.fire_make_sense(npc, enemy) then return requested, "memory" end
     return xcombat.READY, "hold"
 end
@@ -991,7 +1036,8 @@ end
 --- Drive the NPC's combat state - the one command for weapon mode, posture, movement, the caller's facing, and fire discipline.
 --- opts.fire is an INTENT resolved through _resolve_fire; a missing facing, or FIRE or SNIPE facing the path, returns false, "na" and writes nothing.
 --- @safety SAFE - returns false on an unsupported combo; the engine calls are SAFE_WRAPped
---- @cost O(1) | 1 state_mgr dispatch + 3 luabind trivial; + _resolve_fire on FIRE/SNIPE; + 2-5 on a strapped state, 3-6 on a weapon-up state
+--- @cost O(1) | 1 state_mgr dispatch + 3 luabind trivial; + 1 see facing the enemy, + 3 unseen; + _resolve_fire; + 2-6 for the weapon lines
+--- @src xray/sight_action.cpp:166-215 (an object sight aims at the true position), anomaly/state_mgr.script:381-383 (each set_state replaces the look targets)
 --- @src anomaly/state_lib.script (bundles), anomaly/state_mgr.script:503 (set_state), :319-321 (sniper_fire states = single shots, randomized 500-1500ms aim)
 --- @src xray/script_game_object_script2.cpp:282-283 (body/movement)
 --- @src xray/stalker_combat_actions.cpp:483-496 (seen -> fire, the anti-wall order), :906-914 (blind fire_make_sense)
@@ -1004,14 +1050,16 @@ function xcombat.set_combat(npc, opts)
     local intent, facing = opts.fire, opts.facing
     if not FACINGS[facing] then return false, "na" end
     if facing == xcombat.FACE_PATH and (intent == xcombat.FIRE or intent == xcombat.SNIPE) then return false, "na" end
+    local aim = facing == xcombat.FACE_ENEMY and opts.enemy or nil
+    local sees = aim ~= nil and xcombat.can_see(npc, aim)
     local fire, gate = intent, "na"
     if intent == xcombat.FIRE or intent == xcombat.SNIPE then
-        fire, gate = _resolve_fire(npc, intent, opts.enemy)
+        fire, gate = _resolve_fire(npc, intent, opts.enemy, sees)
     end
     local state = opts.state or _get_combat_state(fire, opts.posture, opts.movement)
     if not state then return false, gate end
-    local aim = facing == xcombat.FACE_ENEMY and opts.enemy or nil
-    state_mgr.set_state(npc, state, nil, nil, { look_object = aim }, { fast_set = true })
+    local look_pos = aim and not sees and _get_look_pos(npc, aim)
+    state_mgr.set_state(npc, state, nil, nil, look_pos and { look_position = look_pos } or { look_object = aim }, { fast_set = true })
     if not opts.state then
         local body = BODY_KEY[opts.posture]
         if body then npc:set_body_state(move[body]) end
@@ -1019,12 +1067,7 @@ function xcombat.set_combat(npc, opts)
         if mvt then npc:set_movement_type(move[mvt]) end
     end
     _apply_state_lines(npc, state)
-    if facing == xcombat.FACE_PATH then
-        npc:set_sight(look.path_dir, nil, 0)
-    end
-    if aim then
-        _set_committed_sight(npc, aim)
-    end
+    _apply_sight(npc, facing, aim, look_pos)
     return fire, gate
 end
 
@@ -1835,10 +1878,72 @@ end
 --- @param obj game_object combatant (stalker or actor)
 --- @return boolean true when the magazine is empty
 function xcombat.is_magazine_empty(obj)
-    if not obj then return false end
+    return xcombat.get_ammo_in_magazine(obj) == 0
+end
+
+--- The rounds in the magazine of the weapon in his hands, nil when no weapon is in his hands.
+--- @safety SAFE - nil/non-weapon guarded to nil
+--- @cost O(1) | 2-3 luabind trivial (active_item, IsWeapon, get_ammo_in_magazine)
+--- @src xray/script_game_object_script2.cpp:184 (get_ammo_in_magazine bind)
+--- @param obj game_object combatant (stalker or actor)
+--- @return number|nil rounds in the magazine
+function xcombat.get_ammo_in_magazine(obj)
+    if not obj then return nil end
     local wpn = obj:active_item()
+    if not wpn or not IsWeapon(wpn) then return nil end
+    return wpn:get_ammo_in_magazine()
+end
+
+--- The magazine size of the weapon in his hands, its section's ammo_mag_size, nil when no weapon is in his hands or the section has none.
+--- Memoized per section: static config, fixed until the Lua state reloads. NPCs carry no extended magazine, so the section's size is the real one.
+--- @safety SAFE - nil/non-weapon guarded to nil
+--- @cost O(1) | 3 luabind trivial (active_item, IsWeapon, section); 1 ini read on the first call per section
+--- @src xray/ai/stalker/ai_stalker_fire.cpp:692 (GetAmmoMagSize, the size X-Ray's reload line reads), anomaly/configs/items/weapons/w_*.ltx (ammo_mag_size)
+--- @param obj game_object combatant (stalker or actor)
+--- @return number|nil rounds a full magazine holds
+function xcombat.get_ammo_mag_size(obj)
+    if not obj then return nil end
+    local wpn = obj:active_item()
+    if not wpn or not IsWeapon(wpn) then return nil end
+    local section = wpn:section()
+    local size = _mag_size_by_section[section]
+    if size == nil then
+        size = ini_sys:r_float_ex(section, "ammo_mag_size") or false
+        _mag_size_by_section[section] = size
+    end
+    return size or nil
+end
+
+--- Order the weapon in his hands reloaded through X-Ray's force-full aim goal, which reloads a partial magazine and then aims; true when ordered.
+--- Refused with no weapon in hands, while reloading, and on a full magazine; spare ammo is the caller's check, since X-Ray counts 999 under unlimited NPC ammo.
+--- @safety SAFE - nil/non-weapon guarded; never object.reload, which a release build reaches as NODEFAULT
+--- @cost O(1) | 5-6 luabind trivial (active_item, IsWeapon, get_state, get_ammo_in_magazine, section, set_item)
+--- @src xray/ai_monster_space.h:58, xray/object_handler_planner_weapon.cpp:268-280 (force_reload1), xray/object_property_evaluators.cpp:58-64,94-100
+--- @param npc game_object stalker
+--- @return boolean true when the order went out
+function xcombat.start_reload(npc)
+    if not npc then return false end
+    local wpn = npc:active_item()
     if not wpn or not IsWeapon(wpn) then return false end
-    return wpn:get_ammo_in_magazine() == 0
+    if wpn:get_state() == WPN_STATE_RELOAD then return false end
+    local size = xcombat.get_ammo_mag_size(npc)
+    if size and wpn:get_ammo_in_magazine() >= size then return false end
+    npc:set_item(OBJECT_AIM_FORCE_FULL1, wpn)
+    return true
+end
+
+--- X-Ray's reload line, the magazine share above which a stalker may detour: the ai_reload_threshold cvar where the exe has it, else its default 0.5.
+--- The cvar is probed once per session, since the exe's command set never changes.
+--- @safety SAFE - a console read; GetString returns nil for an unknown command
+--- @cost O(1) | 0 luabind on an exe without the cvar after the first probe, 2 luabind trivial per call with it
+--- @src xray/console_commands.cpp:3003 (the cvar), xray/ai/stalker/ai_stalker_fire.cpp:60,692 (default and use), xray/XR_IOConsole_get.cpp:77-85 (GetString)
+--- @return number the share of a full magazine, 0.01 to 1
+function xcombat.get_reload_threshold()
+    if _reload_cvar == nil then
+        _reload_cvar = get_console():get_string("ai_reload_threshold") ~= nil
+    end
+    if not _reload_cvar then return RELOAD_THRESHOLD end
+    return get_console():get_float("ai_reload_threshold")
 end
 
 --- True while the actor sprints - a weapon-down locomotion state, so he cannot fire until he drops out of it.

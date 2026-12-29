@@ -178,6 +178,9 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
 - `get_range_band(dist, kind)`, `compute_range_state(my_kind, his_kind, dist)` - A distance against one weapon ("too_close", "in", "out"), and against both, first test wins:
   `too_close` inside my min, `outranged` inside his effective while his effective x 1.2 stays short of my optimal, `outranging` past that reach and inside my effective
 - `get_health_frac(npc)` - NPC health as a 0..1 fraction, the maneuver need's hurt input read through xcombat. The "how low is hurt" threshold stays with the caller
+- `get_ammo_in_magazine(obj)`, `get_ammo_mag_size(obj)`, `is_magazine_empty(obj)` - The weapon in his hands: rounds in its magazine, its section's `ammo_mag_size` memoized per section, and the empty test; nil with no weapon in hands.
+- `start_reload(npc)`, `get_reload_threshold()` - The reload order through X-Ray's force-full aim goal (`set_item(14, wpn)`), refused with no weapon in hands, while reloading and on a full magazine; spare ammo is the caller's check.
+  X-Ray's reload line, the `ai_reload_threshold` cvar probed once, else its default 0.5.
 - `sees(npc, obj)`, `sees_within(npc, obj, radius)`, `get_unseen_ms(npc, enemy, tg)`, `get_track_pos(npc, enemy, sees)` - Enemy-memory reads.
   Visible right now (the engine's accumulated visible_now).
   Visible now AND within radius metres (distance tested first, for close-range checks where full combat-sight range is wrong).
@@ -190,6 +193,8 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
 - `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
 - `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict.
   The caller says where he looks, `opts.facing`, `FACE_ENEMY` (the sight on `opts.enemy`) or `FACE_PATH` (the sight on his path); the primitive decides none.
+  Facing an enemy he does not see but remembers, he faces the remembered spot: an object sight aims at the enemy's true position through a wall (`sight_action.cpp`), and a locked state manager never turns him toward a `look_position`,
+  so `set_combat` passes `look_position` and sets the direction sight itself, as `state_mgr_direction.turn` does, and the direction check then passes the fire order. An enemy he never perceived keeps the object sight.
   A missing facing, and a FIRE or SNIPE intent facing the path, are unsupported combos that return false, since a fire state facing the path fires along the run line.
   A listed takeover locks the state manager, so it also applies the state's weapon and mental lines itself: the strap of a weapon with a strap bone, in danger, then the state's mental state.
   A weapon-up state brings a weapon on his back to his hands with `set_item(object.idle)` until the unstrap starts, after a `switch_state(eIdle)` on a weapon in his hands that reads idle. The switch clears the pending flag X-Ray's strap operators can leave set, under which the weapon refuses fire and reload.
@@ -643,8 +648,10 @@ Use game time for gameplay-facing timers (decay windows, cooldowns) so they resp
 
 - `create_ttl_table(opts)` - TTL table with auto-expiry
   - `default_ttl` -> expiry seconds, `clock` -> clock function (default os.clock)
-  - `:set(key, value, ttl)`, `:get(key)`, `:has(key)`, `:remove(key)` - false round-trips through :get (negative-cache convention, same as fifo_cache)
-  - `:get_remaining_ttl(key)` - calls clock function for accurate expiry
+  - `:set(key, value, ttl, now)`, `:get(key)`, `:has(key)`, `:remove(key)` - false round-trips through :get (negative-cache convention, same as fifo_cache)
+  - `:get_remaining_ttl(key, now)` - calls clock function for accurate expiry
+  - `:set_ttl(key, ttl, now)` - moves a live row's expiry in place and builds nothing; false for a missing or lapsed row
+  - The optional `now` is the caller's reading of the table's own clock, so a hot caller crosses no bridge. One table never mixes clocks: the sweep compares `now` with its last run.
   - `:get_size()`, `:get_all()`, `:clear()`
   - `:get_snapshot()` / `:load(data, expiry_of)` for save/load. `expiry_of(value)` returns a row's absolute expiry.
     A reload keeps each row's real lifetime and drops a row already past it. Without `expiry_of` the row gets `default_ttl` from load time.
