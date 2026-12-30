@@ -31,7 +31,11 @@
     - Changed the smart finders to skip live smarts. A squad at a live smart counts as standing in the smart the live smart serves.
     - Fixed get_declared_factions keeping a removed live smart's answer for the next smart that took its id. It now reads the smart's own settings each time.
     - Fixed get_faction_count answering from a count up to a minute old. It counts the squads stationed now, once per frame, so the checks of one decision share one count.
-    - Changed the enemy check of a smart to count mutant squads. A smart held by mutants reads hostile to every stalker faction, and a squad or a fleeing stalker looking for a safe place skips it.
+    - Added has_creatures. It says which kinds of squad are stationed at a smart, allied stalkers, enemy stalkers or mutants, and a mod asks for each kind present, absent or either.
+      A squad looking for a safe camp asks for no enemies and no mutants, and a hunter asks for mutants and no enemies.
+    - Removed has_enemy_squad, which counted hostile stalkers and mutants as one. Use has_creatures.
+    - Removed find_friendly_base, which no mod calls anymore.
+    - Fixed the stationed-squad checks missing squads. They looked at no more than five squads on a smart's roster, so a stationed squad behind squads still walking in, or a sixth one, went unseen.
 
   xlog
     - Changed error lines to carry the call stack of the mod that logged them.

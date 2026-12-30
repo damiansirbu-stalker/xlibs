@@ -468,7 +468,7 @@ local valid = xlevel.is_valid_lvid(se_obj)
 ```lua
 local smart = xsmart.find_smart(pos, { factions = faction, level_id = level_id, filter = xsmart.is_base })
 local arrived = xsmart.is_arrived(squad, smart)
-local hostile = xsmart.has_enemy_squad(smart.id, "stalker")
+local safe = xsmart.has_creatures(smart.id, "stalker", { enemy = false, mutants = false })
 ```
 
 Smart property predicates (read from smart.props / engine fields):
@@ -490,7 +490,6 @@ Smart finders:
 - `find_smart(pos, opts)` - Generic nearest smart search (level_id, factions, min/max distance, exclude_id, filter, source). `factions` takes string or set
 - `find_first_smart(opts)` - Distance-free variant. First matching smart in pool iteration order
 - `find_smarts_spawning(level_id, faction)` - Array of smarts on level whose recipes produce given faction
-- `find_friendly_base(community, pos, opts)` - Nearest base (hub or outpost) with no enemy of the community stationed (min_distance filter)
 - `get_named_smarts()` - Name-keyed smart lookup table (SIMBOARD.smarts_by_names read)
 - `smart_iter()` - Stateful iterator over all SIMBOARD smart terrains
 
@@ -503,11 +502,13 @@ SIMBOARD roster (sim-intent membership, NOT physical occupancy):
   It recomputes both populations via `smart_terrain_squad_count`.
   It fires leave/enter callbacks.
   Idempotent (table-state gated), so it is a no-op on a base that already syncs.
-- `iter_stationed_squads(smart_id, exclude_id, cap)` - Closure iterator yielding se for stationed squads (current_action=1, current_target_id=smart_id). Skips in-transit. Cap default 5
+- `iterate_stationed_squads(smart_id, exclude_id, cap)` - Closure iterator yielding se for stationed squads (current_action=1, current_target_id=smart_id). Skips in-transit.
+  It walks the whole roster; an optional cap counts stationed squads yielded.
 - `has_faction_squad(smart_id, faction, exclude_id)` - True if any stationed squad of given faction
-- `has_enemy_squad(smart_id, community, exclude_id)` - True if any stationed squad is faction-enemy of community; a mutant group on either side counts as the relation table's monster community
+- `has_creatures(smart_id, community, opts)` - True when the stationed squads match each kind in opts { allied, enemy, mutants }: true = present, false = absent, nil = either.
+  Allied and enemy stalkers are read against community (own faction counts as allied); a mutant group is a mutant whoever asks. Callers pass a module constant opts.
 - `get_faction_count(factions, level_id)` - Count of smarts on the level with a stationed squad of the community (string) or of any community in the set (table).
-  It snapshots stationed communities per level, 60s TTL (xttltable).
+  It snapshots stationed communities per level, rebuilt on the first call of each frame.
 - `is_smart_empty(smart_id)` - No squads assigned (raw roster check, includes in-transit)
 
 Service NPC resolution (online + actor-level via npc_info walk):

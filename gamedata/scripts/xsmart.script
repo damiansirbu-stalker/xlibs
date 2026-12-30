@@ -18,8 +18,8 @@ local _npc_range_cache = {}
 -- Lazy per-NPC role cache { sec, roles }, storing the detect-time section so a recycled id re-detects instead of serving stale roles.
 local _npc_role = {}
 local ANOMALY_RADIUS_SQR = 2500
--- Results returned when the caller sets no cap.
-local DEFAULT_RESULT_CAP = 5
+-- The kinds has_creatures tells apart, each the opts key a caller sets.
+local KIND_ALLIED, KIND_ENEMY, KIND_MUTANTS = "allied", "enemy", "mutants"
 -- Metres around a smart terrain when the caller names no radius.
 local SMART_RADIUS_M = 60
 -- Live smarts: created from vanilla's own section, one squad and read_params' arrive_dist by default, at a point create_on_level resolves to its vertices.
@@ -122,8 +122,25 @@ end
 
 local function _EMPTY_ITER() return nil end
 
+-- The kind of one stationed squad, the has_creatures opts key it answers: mutants, allied, enemy, or nil.
+-- @cost O(1) | 0-2 community_relation, only for the kinds asked
+local function _get_creature_kind(se, community, allied, enemy)
+    local pid = se.player_id
+    if is_squad_monster[pid] then return KIND_MUTANTS end
+    if not community then return nil end
+    if allied ~= nil and (pid == community or game_relations.is_factions_friends(community, pid)) then return KIND_ALLIED end
+    if enemy ~= nil and game_relations.is_factions_enemies(community, pid) then return KIND_ENEMY end
+    return nil
+end
+
+-- True when every kind wanted present was found.
+-- @cost O(1) | 0 luabind
+local function _is_creatures_met(opts, has_allied, has_enemy, has_mutants)
+    return (opts.allied ~= true or has_allied) and (opts.enemy ~= true or has_enemy) and (opts.mutants ~= true or has_mutants)
+end
+
 -- Set of communities with a stationed squad at the smart, or nil when none.
--- @cost O(min(n,5)) stationed squads | per squad: 1 medium (alife_object)
+-- @cost O(roster) | per roster entry: 1 medium (alife_object)
 local function _get_stationed_communities(smart_id)
     local communities
     for se in iterate_stationed_squads(smart_id) do
@@ -844,30 +861,29 @@ function get_smart_squads(smart_id)
     return data.squads
 end
 
---- Iterate squads physically stationed at a smart (xsquad.is_stationed), capped (default 5) against roster explosion, skipping in-transit.
+--- Iterate squads physically stationed at a smart (xsquad.is_stationed), skipping in-transit; walks the whole roster, an optional cap counting yields.
 --- Closure-based and re-entrant; cross-level safe since SIMBOARD persists offline and across levels.
 --- @safety SAFE - nil-guarded, single-pass snapshot of SIMBOARD roster at call time
---- @cost O(min(n, cap)) | per yielded id: 1 medium (alife_object) + 0 luabind (is_stationed field reads)
+--- @cost O(roster) | per roster entry: 1 medium (alife_object) + 0 luabind (is_stationed field reads)
 --- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323)
 --- @param smart_id number Smart terrain server entity ID
 --- @param exclude_id number|nil Squad id to skip (typically the candidate itself)
---- @param cap number|nil Walk cap (default 5)
+--- @param cap number|nil Stationed squads to yield at most (default: every one)
 --- @return function Iterator yielding stationed se squads
 function iterate_stationed_squads(smart_id, exclude_id, cap)
     local squads = get_smart_squads(smart_id)
     if not squads then return _EMPTY_ITER end
-    cap = cap or DEFAULT_RESULT_CAP
-    local checked = 0
+    cap = cap or math.huge
+    local yielded = 0
     local key = nil
     return function()
-        while checked < cap do
+        while yielded < cap do
             local id = next(squads, key)
             key = id
             if not id then return nil end
             if id == exclude_id then goto continue end
-            checked = checked + 1
             local se = alife_object(id)
-            if xsquad.is_stationed(se, smart_id) then return se end
+            if xsquad.is_stationed(se, smart_id) then yielded = yielded + 1; return se end
             ::continue::
         end
         return nil
@@ -888,7 +904,7 @@ end
 --- Check if any squad of the given faction is physically stationed at a smart (per-squad player_id match), cross-level safe.
 --- Optionally excludes one squad id.
 --- @safety SAFE - delegates to iterate_stationed_squads
---- @cost O(min(n,5)) squads, short-circuits | per squad: 1 medium (alife_object) + 0 luabind
+--- @cost O(roster), short-circuits | per roster entry: 1 medium (alife_object) + 0 luabind
 --- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323)
 --- @param smart_id number Smart terrain server entity ID
 --- @param faction string Engine player_id / community string
@@ -902,23 +918,30 @@ function has_faction_squad(smart_id, faction, exclude_id)
     return false
 end
 
---- Test if any squad physically stationed at a smart is enemy of the asking community (per-squad is_factions_enemies), cross-level safe.
---- A mutant group on either side asks and answers as the relation table's monster community, since its player_id has no row in that table.
---- @safety SAFE - delegates to iterate_stationed_squads
---- @cost O(min(n,5)) squads, short-circuits on first enemy | per squad: 1 luabind medium (alife_object) + 1 luabind medium (community_relation id scans)
---- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323), anomaly/game_relations.script(603,771), anomaly/_g.script(2362)
+--- True when the squads stationed at a smart match each wanted kind: true = at least one stationed, false = none stationed, nil = either.
+--- Allied and enemy stalkers are read against community, own faction counting as allied; a mutant group is a mutant whoever asks.
+--- @safety SAFE - nil smart_id or an unregistered smart reads no squads; opts nil reads as no kind asked (true)
+--- @cost O(roster) | per entry: 1 medium (alife_object); per stationed stalker squad: 0-2 community_relation, only for the kinds asked
+--- @src anomaly/sim_squad_scripted.script(295-323), anomaly/game_relations.script(34,594-609), anomaly/_g.script(2362-2371)
 --- @param smart_id number Smart terrain server entity ID
---- @param community string Engine player_id / community string asking "is this place hostile to me"
---- @param exclude_id number|nil Squad id to skip
+--- @param community string|nil Asking faction; needed only when allied or enemy is asked
+--- @param opts table { allied, enemy, mutants }: each true = present, false = absent, nil = either; callers pass a module constant, so a call builds nothing
 --- @return boolean
-function has_enemy_squad(smart_id, community, exclude_id)
-    if not community then return false end
-    local asker = is_squad_monster[community] and "monster" or community
-    for se in iterate_stationed_squads(smart_id, exclude_id) do
-        local pid = se.player_id
-        if game_relations.is_factions_enemies(asker, is_squad_monster[pid] and "monster" or pid) then return true end
+function has_creatures(smart_id, community, opts)
+    if not opts then return true end
+    local allied, enemy, mutants = opts.allied, opts.enemy, opts.mutants
+    if allied == nil and enemy == nil and mutants == nil then return true end
+    local can_stop_early = allied ~= false and enemy ~= false and mutants ~= false
+    local has_allied, has_enemy, has_mutants = false, false, false
+    for se in iterate_stationed_squads(smart_id) do
+        local kind = _get_creature_kind(se, community, allied, enemy)
+        if kind then
+            if opts[kind] == false then return false end
+            if kind == KIND_ALLIED then has_allied = true elseif kind == KIND_ENEMY then has_enemy = true else has_mutants = true end
+            if can_stop_early and _is_creatures_met(opts, has_allied, has_enemy, has_mutants) then return true end
+        end
     end
-    return false
+    return _is_creatures_met(opts, has_allied, has_enemy, has_mutants)
 end
 
 -- Lazy per-frame memo over _build_level_occupancy, the xsquad.get_task_targets shape: the candidate checks of one decision share one snapshot.
@@ -1055,34 +1078,6 @@ function find_first_smart(opts)
         end
     end
     return nil
-end
-
---- Nearest base for an NPC routing out of a fight: the nearest is_base smart with no enemy squad stationed, keyed on actual occupancy.
---- With away_from_pos it keeps only bases in the REAR hemisphere (a sign-only flat-XZ dot before the occupancy scan), so a rout gains distance.
---- @safety SAFE - nil when no non-enemy-held base (in the rear hemisphere, when away_from_pos is given)
---- @cost O(n smarts x min(5,squads)) per find_smart, run at a maneuver commit (not per tick); +1 dot per candidate
---- @param community string the NPC's community
---- @param pos vector the NPC's position
---- @param opts table { level_id, away_from_pos = vector|nil threat position for rear-hemisphere bias, min_distance = number|nil metres floor }
---- @return smart_terrain|nil nearest qualifying non-enemy-held base, or nil
-function find_friendly_base(community, pos, opts)
-    if not community or not xmath.check_pos(pos) then return nil end
-    opts = opts or {}
-    local away_from_pos = opts.away_from_pos
-    local ax, az
-    if away_from_pos and xmath.check_pos(away_from_pos) then
-        ax, az = pos.x - away_from_pos.x, pos.z - away_from_pos.z
-        if (ax * ax + az * az) < 1 then ax = nil end
-    end
-    return find_smart(pos, { level_id = opts.level_id, min_distance = opts.min_distance,
-        filter = function(smart)
-            if not is_base(smart) then return false end
-            if ax then
-                local sp = smart.position
-                if (sp.x - pos.x) * ax + (sp.z - pos.z) * az <= 0 then return false end
-            end
-            return not has_enemy_squad(smart.id, community)
-        end })
 end
 
 --- Find all smart terrains on a level whose recipes spawn the given faction, by get_section_faction match over respawn_params.
