@@ -96,7 +96,7 @@ function is_clear(pos, dims, opts)
 end
 
 --- Place a prop: snap to the ground below pos, reject an occupied spot, then server-spawn the section there.
---- No slope tilt (find_ground returns the normal for a caller that wants to tilt).
+--- No slope tilt; a spot off the AI map spawns with level vertex u32(-1), which the engine never uses for a physic prop.
 --- @scope global - spawns a server entity; requires the level online for the ground/clear rays
 --- @safety SAFE - returns nil (never crashes) when there is no ground, the spot is blocked, or spawn fails
 --- @cost O(1) | find_ground + is_clear (<=49 casts) + alife_create
@@ -122,7 +122,7 @@ function spawn_object(section, pos, opts)
     end
     local lvid = opts.lvid or level.vertex_id(at)
     local gvid = opts.gvid or (db.actor and db.actor:game_vertex_id())
-    if not lvid or not gvid then return nil, "no_vertex" end
+    if not gvid then return nil, "no_vertex" end
     local se = alife_create(section, at, lvid, gvid)
     if not se then return nil, "spawn_failed" end
     return se

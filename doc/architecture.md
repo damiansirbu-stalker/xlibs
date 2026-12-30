@@ -72,6 +72,7 @@ log.error("Error")  -- includes stack trace
 ```
 
 - `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
+- Repeated identical lines fold into one `ROW(n times)` line, added to the buffer at the next distinct line and written at the next flush of the file (a flush-level line, a full buffer, the 60 s timer, save, actor destroy, level change); the first line of a run as severe as the flush level or more, ERROR by default, flushes at once, and its identical repeats wait for the next flush.
 - `flush_all()` - Force write all buffers
 - `get_session_id()` - Current session identifier
 - `get_levels()` - Available log level names
@@ -365,7 +366,7 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 **NPC slot accessors**:
 - `get_equipped_knife(npc)`, `get_equipped_pistol(npc)`, `get_equipped_rifle(npc)`, `get_equipped_grenade(npc)`, `get_equipped_outfit(npc)`, `get_equipped_helmet(npc)`
 - `get_equipped_ids(npc)` - set of item ids across slots 1..LAST_MAIN_SLOT, plus an NPC stalker's `active_item()` and `best_weapon()`. The actor is skipped, since `best_weapon()` logs an error on him (`script_game_object2.cpp:95-103`).
-  The chosen gun can sit in the bag, and an exe without commit 25c89953c (of the releases only 2026.11.09-pre-mt has it) keeps `m_best_item_to_kill` after that gun is released (`ai_stalker_fire.cpp:470-476`), so his next `best_weapon()` can read a freed object and crash.
+  The chosen gun can sit in the bag, and an exe without commit 25c89953c (the releases from 2026.12.19 on and 2026.11.09-pre-mt have it) keeps `m_best_item_to_kill` after that gun is released (`ai_stalker_fire.cpp:470-476`), so his next `best_weapon()` can read a freed object and crash.
 - `get_category_opts(npc)` - canonical opts builder: `{ equipped_ids, equipped_pistol, equipped_rifle, equipped_pistol_sec, equipped_rifle_sec, npc_id }` for `get_category`.
   The two gun objects feed the attachment fit check. Opts is a snapshot: build it, use it in the same Lua call, drop it.
 
@@ -636,7 +637,8 @@ Every seam is asked as a play starts. A sound already playing, a bed mid-file, t
 
 ### xtable.script - Table Utilities
 
-- `count(t, fn)` - Count elements (optional predicate)
+- `clone(tbl)` - Shallow copy of a table
+- `get_count(t, fn)` - Count every entry of a table (optional predicate)
 - `shuffle(t)`, `sort(t, comparator)`
 - `merge(...)` - Set union of hash tables. Variadic, nil-safe, returns new table.
 - `subtract(base, ...)` - Set difference. Returns base keys minus all keys in remaining args.

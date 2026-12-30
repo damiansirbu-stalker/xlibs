@@ -42,6 +42,13 @@
 
   xsquad
     - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.
+    - Changed find_squads to return no squad when max_count is below 1.
+
+  xmath
+    - Changed select_n to take none when n is below 1.
+
+  xtable
+    - Changed get_count to count every entry of a table keyed by ids.
 
   xcompat
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
@@ -69,7 +76,7 @@
     - Fixed a crash when a mod removed the gun a stalker had chosen as his best weapon while it was still in his bag.
       get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.
       The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
-      Of the modded exes only 2026.11.09-pre-mt carries X-Ray's fix, and every other one, 2026.11.27 included, can crash.
+      The modded exes from 2026.12.19 carry X-Ray's fix, and older stable ones, 2026.11.27 included, can crash.
     - Fixed get_equipped_ids writing an error to the log when given the player. It reads the held item and chosen gun of NPC stalkers only.
 
   xcombat

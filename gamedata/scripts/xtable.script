@@ -1,28 +1,17 @@
---- xtable: Table utilities (clone, count, shuffle, sort, merge, subtract)
+--- xtable: Table utilities (clone, get_count, shuffle, sort, merge, subtract)
 
-local pairs, ipairs, type, error = pairs, ipairs, type, error
-local getmetatable, rawget = getmetatable, rawget
+local pairs, type = pairs, type
+local getmetatable = getmetatable
 local table_sort, math_random = table.sort, math.random
 
 local function identity(x)
     return x
 end
 
-local function _is_array(x)
-    return type(x) == "table" and rawget(x, 1) ~= nil
-end
-
-
 local function _is_callable(x)
     if type(x) == "function" then return true end
     local mt = getmetatable(x)
     return mt and mt.__call ~= nil
-end
-
-local function _get_iterator(x)
-    if _is_array(x) then return ipairs end
-    if type(x) == "table" then return pairs end
-    error("expected table", 3)
 end
 
 local function _build_table_matcher(tbl)
@@ -52,25 +41,21 @@ function clone(tbl)
     return result
 end
 
---- Count elements, optionally matching a predicate. Fast path for arrays without predicate (#t); iterates with predicate or pairs for hash tables.
+--- Count the entries of a table, optionally only those matching a predicate; every key counts, so a table keyed by ids that holds id 1 counts in full.
 --- @safety SAFE - pure Lua, predicate coerced via _resolve_predicate
---- @cost O(n) with predicate, O(1) array without | 0 luabind (pure Lua # or pairs/ipairs)
+--- @cost O(n) keys | 0 luabind (pure Lua pairs)
 --- @param t table Table to count
 --- @param fn function|table|string|nil Predicate (optional)
 --- @return number Count
 function get_count(t, fn)
     local total = 0
-    local iter = _get_iterator(t)
     if fn then
         fn = _resolve_predicate(fn)
-        for _, v in iter(t) do
+        for _, v in pairs(t) do
             if fn(v) then total = total + 1 end
         end
     else
-        if _is_array(t) then
-            return #t
-        end
-        for _ in iter(t) do total = total + 1 end
+        for _ in pairs(t) do total = total + 1 end
     end
     return total
 end

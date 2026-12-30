@@ -564,7 +564,7 @@ end
 --- @src anomaly/sim_board.script(84), anomaly/_g.script(2062), xray/xrGame/alife_object_registry_inline.h(36)
 --- @param pos vector Origin position
 --- @param opts table { as find_squad, plus max_count } (factions, max_distance, min_distance, level_id, source, exclude_* filters)
---- @return table Array of squad server objects, sized uniformly random 1..max_count (empty when no candidate)
+--- @return table Array of squad server objects, sized uniformly random 1..max_count (empty when no candidate or max_count is below 1)
 --- @return number Count of candidates skipped by the is_protected filter
 function find_squads(pos, opts)
     if not xmath.check_pos(pos) or not opts or not opts.max_distance then return {} end
