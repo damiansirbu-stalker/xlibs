@@ -79,7 +79,7 @@ Util:
   xconst       X-Ray engine sentinel constants (invalid entity ID, invalid level vertex ID)
 
 Diagnostics:
-  xlog         Buffered file logging with session management and rotation
+  xlog         Buffered file logging with session management and a size cap
   xprofiler    Microsecond code profiling via engine profile_timer
   xtrace       Trace ID generation for request tracking across modules
   xinspect     Deep table and userdata inspection, engine type identification

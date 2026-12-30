@@ -218,12 +218,13 @@ local function _get_mutant_name(section)
 end
 
 -- Check the fixed scripted identity: story_id, named NPC, squad story_id. Companion status changes at runtime and is read live by the callers.
--- @cost O(1) | 2-4 luabind (id, story_id, IsStalker, section heavy)
+-- @cost O(1) | 2-4 luabind (id, story_id, clsid for IsStalker or IsTrader, section heavy)
 local function _check_unscriptable(obj)
     if not obj then return true end
     local id = obj:id()
     if get_object_story_id(id) then return true end
-    if IsStalker(obj) and xdata.unscriptable_npcs[obj:section()] then return true end
+    local cls = obj:clsid()
+    if (IsStalker(nil, cls) or IsTrader(nil, cls)) and xdata.unscriptable_npcs[obj:section()] then return true end
     local squad = get_object_squad(obj)
     if squad and get_object_story_id(squad.id) then return true end
     return false
@@ -648,7 +649,7 @@ end
 --- Check if a creature is unscriptable (traders, leaders, companions, story chars fixed to their role/location).
 --- Companion status is read live, since recruit and dismiss change it; the fixed identity (story_id, named NPC, squad story_id) is cached per game_object.
 --- @safety SAFE - returns true for nil (fail-safe), all APIs return nil for invalid objects
---- @cost O(1) | is_companion (1 luabind medium) + the cached identity; uncached: 2-4 luabind (id trivial, IsStalker trivial, section heavy shared_str)
+--- @cost O(1) | is_companion (1 luabind medium) + the cached identity; uncached: 2-4 luabind (id, clsid trivial; section heavy shared_str)
 --- @src anomaly/_g.script(2692) get_object_story_id, anomaly/_g.script(2437) get_object_squad
 --- @param obj game_object Game object
 --- @return boolean True if unscriptable (nil returns true for safety)
@@ -665,14 +666,15 @@ end
 --- The fixed scripted identity of a server entity, online or offline: story_id registry, the unscriptable_npcs section hash, and squad story_id.
 --- Companions are not included; a caller that protects companions also checks is_companion or xsquad.is_companion.
 --- @safety SAFE - returns true for nil (fail-safe), clsid/section_name/group_id nil-guarded
---- @cost O(1) | 1-2 luabind (clsid trivial, section_name heavy shared_str only if stalker); story_id lookups 0 luabind (Lua registry)
+--- @cost O(1) | 1-2 luabind (clsid trivial, section_name heavy shared_str only if stalker or trader); story_id lookups 0 luabind (Lua registry)
 --- @src anomaly/_g.script(2692) get_object_story_id
 --- @param se_obj cse_alife_object Server object (online or offline)
 --- @return boolean True if unscriptable (nil returns true for safety)
 function is_unscriptable_se(se_obj)
     if not se_obj then return true end
     if get_object_story_id(se_obj.id) then return true end
-    if IsStalker(nil, se_obj:clsid()) and xdata.unscriptable_npcs[se_obj:section_name()] then return true end
+    local cls = se_obj:clsid()
+    if (IsStalker(nil, cls) or IsTrader(nil, cls)) and xdata.unscriptable_npcs[se_obj:section_name()] then return true end
     local group_id = se_obj.group_id
     if group_id and group_id ~= INVALID_ENTITY_ID and get_object_story_id(group_id) then return true end
     return false

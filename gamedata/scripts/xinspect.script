@@ -4,7 +4,7 @@ local pairs, type, pcall, tostring = pairs, type, pcall, tostring
 local table_concat = table.concat
 local string_format, math_floor = string.format, math.floor
 local IsStalker, IsMonster, IsWeapon, IsOutfit, IsHeadgear = IsStalker, IsMonster, IsWeapon, IsOutfit, IsHeadgear
-local IsItem, IsAnomaly, IsInvbox, character_community = IsItem, IsAnomaly, IsInvbox, character_community
+local IsAnomaly, IsInvbox, character_community = IsAnomaly, IsInvbox, character_community
 local INVALID_ENTITY_ID = xconst.INVALID_ENTITY_ID
 
 OBJECT_TYPE = {
@@ -13,7 +13,6 @@ OBJECT_TYPE = {
     WEAPON = "weapon",
     OUTFIT = "outfit",
     HEADGEAR = "headgear",
-    ITEM = "item",
     ANOMALY = "anomaly",
     INVBOX = "invbox",
     OBJECT = "object",
@@ -38,7 +37,7 @@ local SIMPLE_TYPES = {
 -- Get an object's type by dispatching through the IsStalker/IsMonster/IsWeapon global type checkers with clsid.
 -- @safety SAFE - returns nil for nil obj, type checkers are nil-safe
 -- @cost O(1) | 1 luabind trivial when cls is nil (clsid: enum return), 0 luabind otherwise; Is* dispatch is pure Lua clsid equality / hash lookup
--- @src anomaly/_g.script(2820) IsStalker, (2827) IsMonster, (3175) IsItem
+-- @src anomaly/_g.script(2838) IsStalker, (2845) IsMonster
 local function get_type(obj, cls)
     cls = cls or (obj and obj.clsid and obj:clsid())
     if not cls then return nil end
@@ -47,7 +46,6 @@ local function get_type(obj, cls)
     if IsWeapon and IsWeapon(nil, cls) then return OBJECT_TYPE.WEAPON end
     if IsOutfit and IsOutfit(nil, cls) then return OBJECT_TYPE.OUTFIT end
     if IsHeadgear and IsHeadgear(nil, cls) then return OBJECT_TYPE.HEADGEAR end
-    if IsItem and IsItem(nil, cls) then return OBJECT_TYPE.ITEM end
     if IsAnomaly and IsAnomaly(nil, cls) then return OBJECT_TYPE.ANOMALY end
     if IsInvbox and IsInvbox(nil, cls) then return OBJECT_TYPE.INVBOX end
     return OBJECT_TYPE.OBJECT
@@ -98,7 +96,7 @@ end
 --- Each field is pcall-wrapped on its own, so a released or partly-invalid object still yields a partial record instead of crashing the inspector.
 --- @safety pcall: a method missing on this userdata class raises a Lua error the pcall catches, xray/3rd party/luabind/luabind/src/pcall.cpp:40
 --- @cost O(1) | 5-10 luabind: id/alive/parent_id/group_id/clsid trivial; name/section heavy (shared_str alloc); character_community medium (anomaly resolve)
---- @src xray/xrGame/script_game_object_script.cpp, anomaly/_g.script(2820)
+--- @src xray/xrGame/script_game_object_script.cpp, anomaly/_g.script(2838)
 --- @param obj userdata Game object
 --- @return string Formatted representation
 function format_userdata(obj)

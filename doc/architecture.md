@@ -68,7 +68,7 @@ Buffered file logging with session management.
 ```lua
 local log = xlog.get_logger("MY.MODULE", { outfile = "mymod.log" })
 log.info("Message: %s", value)
-log.error("Error")  -includes stack trace
+log.error("Error")  -- includes stack trace
 ```
 
 - `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
@@ -293,8 +293,8 @@ Dormant at load; a consumer activates it per NPC and owns all policy through the
 ### xobject.script - Generic Object Lookup
 
 ```lua
-local se = xobject.get_se(any_input)  -ID, game object, or server object
-local npc = xobject.get_go(npc_id)  -online game object or nil
+local se = xobject.get_se(any_input)  -- ID, game object, or server object
+local npc = xobject.get_go(npc_id)  -- online game object or nil
 ```
 
 - `get_se(input)` - Get server object from any input type
@@ -504,7 +504,7 @@ SIMBOARD roster (sim-intent membership, NOT physical occupancy):
   Idempotent (table-state gated), so it is a no-op on a base that already syncs.
 - `iter_stationed_squads(smart_id, exclude_id, cap)` - Closure iterator yielding se for stationed squads (current_action=1, current_target_id=smart_id). Skips in-transit. Cap default 5
 - `has_faction_squad(smart_id, faction, exclude_id)` - True if any stationed squad of given faction
-- `has_enemy_squad(smart_id, community, exclude_id)` - True if any stationed squad is faction-enemy of community
+- `has_enemy_squad(smart_id, community, exclude_id)` - True if any stationed squad is faction-enemy of community; a mutant group on either side counts as the relation table's monster community
 - `get_faction_count(factions, level_id)` - Count of smarts on the level with a stationed squad of the community (string) or of any community in the set (table).
   It snapshots stationed communities per level, 60s TTL (xttltable).
 - `is_smart_empty(smart_id)` - No squads assigned (raw roster check, includes in-transit)
@@ -564,7 +564,7 @@ Spawn helpers extracted to `xsmart_spawn.script`:
 ### xstash.script - Stash Operations
 
 - `find_stashes(pos, opts)` - Find revealed stashes near position (opts: max_distance, min_distance, level_id, max_count, exact-count take)
-- `is_stash_looted(id)` - caches[id] == true read
+- `is_stash_looted(id)` - caches[id] == true read: the player opened the box or collect_stash_items took the contents; vanilla's false (never filled, or emptied by the player) reads not looted
 - `get_stash_items(stash_id)` - Read-only stash contents as parsed item list
 - `loot_stash(id)` - Loot stash contents (marks looted, returns item list)
 - `fill_stash(id, items, add_marker)` - Fill stash with items

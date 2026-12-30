@@ -16,6 +16,7 @@
     - Added iterate_task_givers. It walks the givers of the tasks still running, so a mod checking whether a stalker hands out a task reads the same list xlibs protects squads by.
     - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
+    - Changed the unscriptable checks to cover Sidorovich and the Forester. Mods never move or despawn them.
 
   Icons
     - Added icons for any mod's windows: Tabler line icons, white so a window tints them, each named xlibs_icon_ and the icon's name.
@@ -30,6 +31,14 @@
     - Changed the smart finders to skip live smarts. A squad at a live smart counts as standing in the smart the live smart serves.
     - Fixed get_declared_factions keeping a removed live smart's answer for the next smart that took its id. It now reads the smart's own settings each time.
     - Fixed get_faction_count answering from a count up to a minute old. It counts the squads stationed now, once per frame, so the checks of one decision share one count.
+    - Changed the enemy check of a smart to count mutant squads. A smart held by mutants reads hostile to every stalker faction, and a squad or a fleeing stalker looking for a safe place skips it.
+
+  xlog
+    - Changed error lines to carry the call stack of the mod that logged them.
+    - Changed mod logs to start over from one marker line once they pass 100 MB.
+
+  xstash
+    - Changed stash collection to clear a rare stash's map marker too, as the game does when the player empties a stash.
 
   xsquad
     - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.

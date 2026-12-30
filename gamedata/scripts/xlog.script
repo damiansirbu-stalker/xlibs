@@ -1,4 +1,4 @@
---- xlog: Structured file logging with rotation and buffering
+--- xlog: Structured file logging with a size cap and buffering
 
 local LEVELS = {
     FATAL = 1,
@@ -62,7 +62,7 @@ end
 local function get_stack_trace(max_frames)
     if type(debug) ~= "table" or not debug.traceback then return nil end
 
-    local trace = debug.traceback(nil, 4)
+    local trace = debug.traceback("", 4)
     if not trace then return nil end
 
     local lines = {}
@@ -208,8 +208,11 @@ function Logger:get_outfile()
     return self.outfile
 end
 
---- @safety pcall: os.rename may fail on locked files, xray/3rd party/luajit-2/src/lib_os.c:67-72
---- @novalidate(security.fs_access, reason:"xlog is the logging primitive; its own log io + rotation is the sanctioned fs exception")
+--- Cut the log file to one marker line once it passes max_file_size, so a long session never grows it without bound.
+--- The engine removes os.rename and os.remove from the game's Lua, so the file is reopened for write instead of archived; a locked file skips the cut.
+--- @safety SAFE - io.open returns nil on a locked or missing file, and both opens are nil-guarded
+--- @cost O(1) | 0 luabind (io.open / seek / write are standard Lua libc)
+--- @novalidate(security.fs_access, reason:"xlog is the logging primitive; its own log io + size cap is the sanctioned fs exception")
 function Logger:check_rotation()
     local path = self:get_outfile()
     if not path then return end
@@ -221,8 +224,11 @@ function Logger:check_rotation()
     file:close()
 
     if size and size > self.max_file_size then
-        local archive = path:gsub("%.log$", "_" .. os.date("%Y-%m-%d_%H-%M-%S") .. ".log")
-        pcall(os.rename, path, archive)
+        local cut = io.open(path, "w")
+        if not cut then return end
+        cut:write(string.format("[%s][%s][INFO][%s] === Log cut at the size cap ===\n",
+            os.date("%Y-%m-%d %H:%M:%S"), _get_session_id(), self.name:upper()))
+        cut:close()
     end
 end
 

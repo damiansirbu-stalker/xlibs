@@ -903,18 +903,20 @@ function has_faction_squad(smart_id, faction, exclude_id)
 end
 
 --- Test if any squad physically stationed at a smart is enemy of the asking community (per-squad is_factions_enemies), cross-level safe.
---- It short-circuits on the first hostile squad and gates on faction relation, not per-NPC relation, because the question is about the place's owners.
+--- A mutant group on either side asks and answers as the relation table's monster community, since its player_id has no row in that table.
 --- @safety SAFE - delegates to iterate_stationed_squads
---- @cost O(min(n,5)) squads, short-circuits on first enemy | per squad: 1 medium (alife_object) + 0 luabind + game_relations cached hash
---- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323), anomaly/game_relations.script(603)
+--- @cost O(min(n,5)) squads, short-circuits on first enemy | per squad: 1 luabind medium (alife_object) + 1 luabind medium (community_relation id scans)
+--- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323), anomaly/game_relations.script(603,771), anomaly/_g.script(2362)
 --- @param smart_id number Smart terrain server entity ID
 --- @param community string Engine player_id / community string asking "is this place hostile to me"
 --- @param exclude_id number|nil Squad id to skip
 --- @return boolean
 function has_enemy_squad(smart_id, community, exclude_id)
     if not community then return false end
+    local asker = is_squad_monster[community] and "monster" or community
     for se in iterate_stationed_squads(smart_id, exclude_id) do
-        if game_relations.is_factions_enemies(community, se.player_id) then return true end
+        local pid = se.player_id
+        if game_relations.is_factions_enemies(asker, is_squad_monster[pid] and "monster" or pid) then return true end
     end
     return false
 end
