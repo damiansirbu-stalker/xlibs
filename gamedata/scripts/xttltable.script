@@ -59,15 +59,31 @@ function _ttl_table_mt:set_ttl(key, ttl, now)
     return true
 end
 
---- Pure table lookup, no bridge calls; false round-trips (the fifo_cache negative-cache convention).
---- An expired-but-unswept entry still returns its value until cleanup runs.
-function _ttl_table_mt:get(key)
+--- The live value for the key, nil when missing or expired; false round-trips (the fifo_cache negative-cache convention).
+--- Reads the table's clock only on a hit on an expiring row, unless the caller passes its own reading; never deletes, the sweep does.
+--- @cost O(1) | 0 luabind on a miss, an unexpiring row, a passed now or os.clock; 1 clock call otherwise
+--- @param key any row key
+--- @param now number|nil the caller's reading of the table's own clock, in seconds
+--- @return any|nil the live value
+function _ttl_table_mt:get(key, now)
     local entry = self._entries[key]
-    if entry then return entry.value end
+    if not entry then return nil end
+    local expires = entry.expires
+    if expires and expires <= (now or self._clock()) then return nil end
+    return entry.value
 end
 
---- Pure table lookup, no bridge calls.
-function _ttl_table_mt:has(key) return self._entries[key] ~= nil end
+--- True when the key holds a live row; the same clock rule as get.
+--- @cost O(1) | 0 luabind on a miss, an unexpiring row, a passed now or os.clock; 1 clock call otherwise
+--- @param key any row key
+--- @param now number|nil the caller's reading of the table's own clock, in seconds
+--- @return boolean
+function _ttl_table_mt:has(key, now)
+    local entry = self._entries[key]
+    if not entry then return false end
+    local expires = entry.expires
+    return not expires or expires > (now or self._clock())
+end
 
 --- Calls the clock function for an accurate expiry check, unless the caller passes its own reading of the table's clock.
 --- @param key string
@@ -89,12 +105,14 @@ end
 function _ttl_table_mt:clear() self._entries = {}; self._total[1] = 0 end
 function _ttl_table_mt:get_size() self:_clear_expired(); return self._total[1] end
 
---- Return all entries as {key = value}.
-function _ttl_table_mt:get_all()
-    self:_clear_expired()
+--- Return the live entries as {key = value}; a row past its expiry is left out even before the sweep removes it.
+--- @param now number|nil the caller's reading of the table's own clock, in seconds
+function _ttl_table_mt:get_all(now)
+    now = now or self._clock()
+    self:_clear_expired(now)
     local result = {}
     for key, entry in pairs(self._entries) do
-        result[key] = entry.value
+        if not entry.expires or entry.expires > now then result[key] = entry.value end
     end
     return result
 end
@@ -119,7 +137,7 @@ function _ttl_table_mt:load(data, expiry_of)
     end
 end
 
---- Create TTL table. Returns metatable-backed store with auto-expiry; cleanup piggybacked on set/size.
+--- Create TTL table. Returns metatable-backed store with auto-expiry: reads hide expired rows, and the sweep piggybacked on set/size/get_all removes them.
 --- @safety SAFE - pure Lua tables + clock function (os.clock default, or injected game clock)
 --- @cost O(1) creation, O(n) per cleanup sweep | 0 luabind with os.clock, 2 luabind medium per clock call with xtime.get_game_sec
 --- @param opts table { default_ttl?, capacity?, cleanup_interval?, clock? } durations in seconds

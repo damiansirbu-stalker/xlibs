@@ -650,11 +650,13 @@ Use game time for gameplay-facing timers (decay windows, cooldowns) so they resp
 
 - `create_ttl_table(opts)` - TTL table with auto-expiry
   - `default_ttl` -> expiry seconds, `clock` -> clock function (default os.clock)
-  - `:set(key, value, ttl, now)`, `:get(key)`, `:has(key)`, `:remove(key)` - false round-trips through :get (negative-cache convention, same as fifo_cache)
+  - `:set(key, value, ttl, now)`, `:get(key, now)`, `:has(key, now)`, `:remove(key)` - false round-trips through :get (negative-cache convention, same as fifo_cache)
+  - `:get` and `:has` answer missing for a row past its expiry, before the sweep removes it. They read the clock only on a hit on an expiring row and never delete.
+    On a game-clock table a read passes `now`, or never runs in load_state or on_game_start, where the game clock is not ready.
   - `:get_remaining_ttl(key, now)` - calls clock function for accurate expiry
   - `:set_ttl(key, ttl, now)` - moves a live row's expiry in place and builds nothing; false for a missing or lapsed row
   - The optional `now` is the caller's reading of the table's own clock, so a hot caller crosses no bridge. One table never mixes clocks: the sweep compares `now` with its last run.
-  - `:get_size()`, `:get_all()`, `:clear()`
+  - `:get_size()`, `:get_all(now)`, `:clear()` - get_all leaves out expired rows; get_size counts rows the sweep has not removed yet
   - `:get_snapshot()` / `:load(data, expiry_of)` for save/load. `expiry_of(value)` returns a row's absolute expiry.
     A reload keeps each row's real lifetime and drops a row already past it. Without `expiry_of` the row gets `default_ttl` from load time.
 - `create_ttl_counter(opts)` - Sliding window counter

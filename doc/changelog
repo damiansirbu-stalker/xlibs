@@ -102,6 +102,8 @@
     - Added is_unlimited_ammo and has_spare_ammo. The first reads whether NPCs have unlimited ammo, the game's default. The second tells whether a stalker can fill the magazine in his hands again, from that setting or the rounds he carries.
 
   xttltable
+    - Fixed get and has on the TTL table answering with a row past its expiry until a later write cleared it. A mod that only wrote on a miss kept its first answer for the whole level.
+      Both now answer missing for an expired row, and get_all leaves it out. Both take an optional now, like set.
     - Added set_ttl to the TTL table. It renews a row that has not run out, without building a new one.
     - Added an optional now to set and get_remaining_ttl. A mod that already holds the time passes it and saves a clock call.
 
