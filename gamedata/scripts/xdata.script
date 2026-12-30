@@ -75,6 +75,7 @@ npc_roles = {
     ["mil_freedom_medic"]                                = { medic = true, faction = "freedom" },
     ["mil_smart_terrain_7_10_freedom_trader_stalker"]    = { trader = true, faction = "freedom" },
     ["mil_smart_terrain_7_7_freedom_mechanic_stalker"]   = { mechanic = true, trader = true, faction = "freedom" },
+    ["mil_freedom_barman_mlr"]                           = { trader = true, faction = "freedom" },
     ["mil_freedom_guid"]                                 = { guide = true, faction = "freedom" },
     ["stalker_gatekeeper"]                               = { quest = true, faction = "stalker" },
     ["mil_smart_terrain_7_7_freedom_bodyguard_stalker"]  = { bodyguard = true, faction = "freedom" },
@@ -87,6 +88,7 @@ npc_roles = {
     ["cit_killers_merc_medic_stalker"]                   = { medic = true, faction = "killer" },
     -- Red Forest
     ["red_forester_tech"]                                = { mechanic = true, trader = true, faction = "stalker" },
+    ["m_lesnik"]                                         = { mechanic = true, trader = true, faction = "stalker" },
     ["red_greh_trader"]                                  = { trader = true, faction = "greh" },
     ["red_greh_tech"]                                    = { mechanic = true, trader = true, faction = "greh" },
     -- Deserted Hospital
@@ -101,6 +103,7 @@ npc_roles = {
     ["zat_a2_stalker_mechanic"]                          = { mechanic = true, trader = true, faction = "stalker" },
     ["jup_b217_stalker_tech"]                            = { mechanic = true, trader = true, faction = "stalker" },
     ["jup_a6_freedom_trader_ashot"]                      = { trader = true, faction = "freedom" },
+    ["jup_b19_freedom_yar"]                              = { mechanic = true, trader = true, faction = "freedom" },
     ["jup_a6_freedom_leader"]                            = { leader = true, faction = "freedom" },
     ["jup_b6_scientist_tech"]                            = { mechanic = true, trader = true, faction = "ecolog" },
     ["jup_b6_scientist_nuclear_physicist"]               = { quest = true, trader = true, faction = "ecolog" },

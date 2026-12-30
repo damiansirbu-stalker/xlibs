@@ -1,7 +1,8 @@
 1.10.2-snapshot
 
   xdata
-    - Fixed npc_roles missing five vanilla sellers: the Garbage flea market traders, the Truck Cemetery bandit trader and mechanic, and the Dark Valley bandit medic. Mods now treat them as traders, never moving or despawning them.
+    - Fixed npc_roles missing three service NPCs: the Forester under his section m_lesnik, Yar the Freedom mechanic, and the Freedom barman at the Army Warehouses. Mods now treat them as service NPCs, never moving or despawning them.
+    - Fixed npc_roles missing five vanilla sellers:the Garbage flea market traders, the Truck Cemetery bandit trader and mechanic, and the Dark Valley bandit medic. Mods now treat them as traders, never moving or despawning them.
     - Fixed the New Levels maps missing from the static tables. npc_roles lists the Town Yuzhniy Freedom trader and medic and the bandit trader and bodyguard, and campfire_smarts the 36 campfire smarts of Promzona, Grimwood, Town Yuzhniy, Bunker A1 and Pole.
     - Added hub_smarts, the smarts where a trader, medic or mechanic works, each taken from the game data: a registered service NPC, a config job or the trader's profile.
     - Added points, named places in the world. Each point has a level, a position and a radius.
@@ -89,6 +90,7 @@
     - Added get_ammo_in_magazine and get_ammo_mag_size. They read the rounds left in the weapon in his hands and the size of its magazine.
     - Added start_reload. It orders the weapon in his hands reloaded and refuses while it reloads or when the magazine is full.
     - Added get_reload_threshold. It reads the share of a magazine below which X-Ray reloads, from the game's setting where the game has it, else half.
+    - Added is_unlimited_ammo and has_spare_ammo. The first reads whether NPCs have unlimited ammo, the game's default. The second tells whether a stalker can fill the magazine in his hands again, from that setting or the rounds he carries.
 
   xttltable
     - Added set_ttl to the TTL table. It renews a row that has not run out, without building a new one.

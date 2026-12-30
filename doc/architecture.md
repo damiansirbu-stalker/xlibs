@@ -181,6 +181,8 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
 - `get_ammo_in_magazine(obj)`, `get_ammo_mag_size(obj)`, `is_magazine_empty(obj)` - The weapon in his hands: rounds in its magazine, its section's `ammo_mag_size` memoized per section, and the empty test; nil with no weapon in hands.
 - `start_reload(npc)`, `get_reload_threshold()` - The reload order through X-Ray's force-full aim goal (`set_item(14, wpn)`), refused with no weapon in hands, while reloading and on a full magazine; spare ammo is the caller's check.
   X-Ray's reload line, the `ai_reload_threshold` cvar probed once, else its default 0.5.
+- `is_unlimited_ammo()`, `has_spare_ammo(npc)` - The `g_ai_unlimited_ammo` cvar, probed once, true on an exe without it; and rounds to refill the magazine in his hands, that cvar on or rounds of the loaded type carried.
+  X-Ray's own ammo test counts the magazine too, so a partial magazine with nothing carried passes it and fails this one.
 - `sees(npc, obj)`, `sees_within(npc, obj, radius)`, `get_unseen_ms(npc, enemy, tg)`, `get_track_pos(npc, enemy, sees)` - Enemy-memory reads.
   Visible right now (the engine's accumulated visible_now).
   Visible now AND within radius metres (distance tested first, for close-range checks where full combat-sight range is wrong).

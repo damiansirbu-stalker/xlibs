@@ -131,6 +131,7 @@ local ENC_BUILD_M        = 8
 local _operators = nil
 -- nil = unprobed; false = the ai_reload_threshold cvar is absent; true = present, read live per call
 local _reload_cvar = nil
+local _unlimited_cvar = nil
 -- Magazine size per weapon section, static config.
 local _mag_size_by_section = {}
 
@@ -1944,6 +1945,34 @@ function xcombat.get_reload_threshold()
     end
     if not _reload_cvar then return RELOAD_THRESHOLD end
     return get_console():get_float("ai_reload_threshold")
+end
+
+--- True while NPCs have unlimited ammo (g_ai_unlimited_ammo, on by default): X-Ray then counts 999 carried rounds, unless an ammo sets can_be_unlimited off.
+--- The cvar is probed once per session; an exe without it reads true, the engine's own default.
+--- @safety SAFE - a console read; GetString returns nil for an unknown command
+--- @cost O(1) | 0 luabind on an exe without the cvar after the first probe, 2 luabind trivial per call with it
+--- @src xray/ai/stalker/ai_stalker.cpp:78,1566-1569, xray/Weapon.cpp:1844-1847,3319-3325 (999 and its terms), xray/XR_IOConsole_get.cpp:77-85
+--- @return boolean true while NPC ammo is unlimited
+function xcombat.is_unlimited_ammo()
+    if _unlimited_cvar == nil then
+        _unlimited_cvar = get_console():get_string("g_ai_unlimited_ammo") ~= nil
+    end
+    if not _unlimited_cvar then return true end
+    return get_console():get_integer("g_ai_unlimited_ammo") ~= 0
+end
+
+--- True when he can fill the magazine in his hands again: unlimited NPC ammo, or rounds of the loaded type carried in his inventory.
+--- X-Ray's own ammo test counts the magazine too, so a partial magazine with nothing carried passes it; this one does not.
+--- @safety SAFE - nil/non-weapon guarded to false
+--- @cost O(1) with unlimited ammo | without it 3 luabind trivial + get_ammo_count_for_type, which walks his whole inventory - keep it last in a gate
+--- @src xray/script_game_object_script2.cpp:204, xray/Weapon.cpp:1844-1878,1888 (planner total, carried count), xray/object_property_evaluators.cpp:58-64
+--- @param npc game_object stalker
+--- @return boolean true when spare rounds are there
+function xcombat.has_spare_ammo(npc)
+    if xcombat.is_unlimited_ammo() then return true end
+    local wpn = npc and npc:active_item()
+    if not wpn or not IsWeapon(wpn) then return false end
+    return wpn:get_ammo_count_for_type(wpn:get_ammo_type()) > 0
 end
 
 --- True while the actor sprints - a weapon-down locomotion state, so he cannot fire until he drops out of it.
