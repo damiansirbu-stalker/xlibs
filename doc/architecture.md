@@ -134,7 +134,7 @@ xsquad.acquire_squad(squad, smart, true)
 xsquad.release_squad(squad)
 ```
 
-- `find_squad(pos, opts)`, `find_squads(pos, opts)` - Find matching squads
+- `find_squad(pos, opts)`, `find_squads(pos, opts)` - Find matching squads; find_squads and has_squad take `opts.match`, a per-squad test run after the distance gate and, in find_squads, before the random sample
 - `acquire_squad(squad, smart, rush)` - Take scripted control, direct to smart terrain
 - `target_actor(squad, rush)` - Script squad to chase actor (engine-native pursuit)
 - `release_squad(squad)` - Release from scripted control, return to simulation

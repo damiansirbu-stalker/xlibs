@@ -47,6 +47,7 @@
   xsquad
     - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.
     - Changed find_squads to return no squad when max_count is below 1.
+    - Added opts.match to find_squads, a test each squad in range must pass before the sample, as has_squad already takes. A mod that filtered the sample by species or temper got fewer squads than it asked for.
 
   xmath
     - Changed select_n to take none when n is below 1.
