@@ -232,7 +232,7 @@ end
 --- @src xray/xrCore/LocatorAPI.cpp:1710-1719 (append_path walks the folder once; its duplicate check is debug only)
 --- @src xray/xrGame/fs_registrator_script.cpp:219 (FS_Path registered by themrdemonized/xray-monolith PR #880; without it the call stops the script)
 --- @safety SAFE - checks the mount, then the FS_Path class, before append_path; the folder should exist, a missing one registers empty.
---- @cost 2 luabind once registered | first call: 4 luabind + a walk of the folder (183 us for an empty one, anomaly-pc 2026-12-10)
+--- @cost 2 luabind once registered | first call: 4 luabind + a walk of the folder (183 us for an empty one)
 --- @param mount string The new mount name (e.g. "$sound_tool_cache$")
 --- @param parent string The mount the folder sits under (e.g. "$game_sounds$")
 --- @param rel string The folder relative to the parent, ending in a backslash

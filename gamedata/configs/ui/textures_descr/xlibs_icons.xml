@@ -1,4 +1,4 @@
-<!-- xlibs icons: Tabler Icons (MIT, Pawel Kuna), white on clear, tinted by the layout that draws them. Written by stalker-dev tools/tz-icons.py. -->
+<!-- xlibs icons: Tabler Icons (MIT, Pawel Kuna), white on clear, tinted by the layout that draws them. -->
 <w>
 	<file name="ui\xlibs_icons">
 		<texture id="xlibs_icon_movie" x="1" y="1" width="30" height="30"/>

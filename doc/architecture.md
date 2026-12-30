@@ -906,7 +906,7 @@ MCM registration for xlibs. Banner slide, description, and dynamic version text 
 
 ### xcompat.script - Compatibility Aliases
 
-The one home for the aliases Damian ordered (`stalker-code.md`, Compatibility 10-11). `on_game_start` installs each alias into its module, and each carries `-- ordered by Damian <date>, <mod>, <removal task>` on the line above, which `conventions.compat_shim` reads.
+The one home for compatibility aliases. `on_game_start` installs each alias into its module, and this section names each one's consumer and when it goes.
 
 - `xcombat.find_flee_lane`, `xcombat.find_cover`, `xcombat.COVER` - for Nemesis Spawn System (`nemesis_core.script`, `nemesis_chase.script`). `find_flee_lane` aliases `find_free_lane`, and `find_cover` routes NEAREST to `find_any_cover` and BEST to `find_good_cover`, owned by the NPC. Drop once Nemesis moves.
 ---

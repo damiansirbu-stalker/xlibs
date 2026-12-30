@@ -250,7 +250,7 @@ function get_update_status(manifest)
 end
 
 --- Post the day's PDA message listing every mod with a newer release; nothing when all are current or today's message is out.
---- Kept on Damian's order of 2026-12-20 while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load.
+--- Kept while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load.
 --- @src xlibs/xpda.script publish_news (xray/xrGame/script_game_object_script3.cpp give_game_news)
 --- @safety SAFE - a missing state file reads as empty, and publish_news returns false without an actor.
 --- @cost 1 script listing + 1 small file read per published mod + 1 news on a day with an update

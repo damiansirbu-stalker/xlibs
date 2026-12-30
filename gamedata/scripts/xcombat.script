@@ -82,7 +82,7 @@ local FRIENDLY_LANE_THRESH_M = 1.5
 -- The ef_weapon_type classes the engine's unseen suppression window accepts (ai_stalker_fire.cpp:920-930); read from ini_sys, never a bind.
 local AUTO_WEAPON_TYPES = { [6] = true, [7] = true, [8] = true, [10] = true }
 
--- best_cover cost grows ~r^2 with the radius: ~15us at r10, ~50us at r20, 55-115us at r30 per scan, flat under load.
+-- best_cover cost grows ~r^2 with the radius: ~15us at 10 m, ~50us at 20 m, 55-115us at 30 m per scan, flat under load.
 local COVER_MIN_DIST = 1
 local COVER_MAX_DIST = 30
 -- A search this small finds no cover and leaves the evaluator's stored pick nil; X-Ray scores that pick again within 3 x radius (cover_manager_inline.h:69-81).
@@ -1260,7 +1260,7 @@ function xcombat.is_point_off_navmesh(pos, gap_sqr)
 end
 
 --- The player's physics velocity, nil for any other object.
---- The bind hard-crashes (NODEFAULT) on anything neither a stalker nor the actor, and on a stalker before 2dba72c5ae (2026-10-03).
+--- The bind hard-crashes (NODEFAULT) on anything neither a stalker nor the actor, and on a stalker before xray-monolith 2dba72c5ae.
 --- @safety SAFE - nil for a nil or non-actor object, so the bind only ever sees the actor
 --- @cost O(1) | 1 luabind trivial (id) + 1 luabind trivial (physics velocity read)
 --- @src xray script_game_object2.cpp:492-507 (GetMovementSpeed), script_game_object_script2.cpp:356 (the bind)

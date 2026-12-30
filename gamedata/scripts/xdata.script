@@ -366,7 +366,7 @@ campfire_smarts = {
     ["zat_sim_11"] = true,
     ["zat_sim_12"] = true,
     ["zat_sim_26"] = true,
-    -- New Levels add-on (Promzona, Grimwood, Town Yuzhniy, Bunker A1), and the two campfires it adds to Pole; walked on GAMMA 2026-12-07
+    -- New Levels add-on (Promzona, Grimwood, Town Yuzhniy, Bunker A1), and the two campfires it adds to Pole
     ["bunker_1"] = true,
     ["grim_1"] = true,
     ["grim_10"] = true,
