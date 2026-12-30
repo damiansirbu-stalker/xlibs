@@ -13,19 +13,19 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
 - **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), never continuously every frame.
   A per-frame engine callback (`npc_on_update`) is only a carrier that throttles before doing anything.
   We never place our code on a path the engine runs every frame (a visibility or fire functor).
-  Frame-spreading a bounded one-off batch (xslice, 1 item per frame) to avoid a single-frame spike is the one allowed use of the frame. It completes and stops.
+  The frame serves only to spread a fixed batch of n items with xslice: each item leaves on its first visit, and the batch ends within ceil(n/step) frames.
   Full rule and rationale: `doc/standards/stalker-code.md`, Performance.
 - **Steady-state silence.** xlibs modules never log. Instrumentation runs only through a consumer-created xlog logger in the consumer's own code.
   xchange rejects a bad or duplicate changeset registration silently. The registering mod checks the ids it passes.
-- **Passive library, no self-registration.** xlibs is a library, not a framework. The caller owns control flow.
-  This is inversion of control: a library is called by your code, a framework calls yours.
-  No module registers an engine callback, starts a re-arming timer, or hooks a game function on its own initiative or inside its own `on_game_start`.
-  A module holds state (an id set, a memo of static data) and exposes handler functions.
-  The calling mod does the registration in its own `on_game_start` (its composition root), the way `ap_core_callbacks` registers xlibs handlers.
-  The only engine-driven form allowed is a bounded, self-terminating job the caller explicitly starts and that then stops (xslice.start's per-frame drain, xpp.release's one-shot cleanup).
-  A persistent or hidden self-subscription is forbidden: a per-frame handler behind a getter, or a lifecycle callback or periodic timer registered in on_game_start.
-- **Cache only what never changes.** A module memoizes a function only when it is pure for the session: static config or baked level data, fixed at load until the Lua state reloads, and its LuaDoc says so.
-  A cache over game state that changes (a weapon in hand, a position, a health value) is forbidden, since it reads stale with no sign.
+- Passive library: xlibs code runs only when a mod calls it.
+  Forbidden: xlibs code that registers a callback, starts a timer or hooks a game function when the script loads, in an xlibs `on_game_start`, or as a side effect of a getter or query.
+  Allowed: a function a mod calls on purpose to start work, such as `xlog.start_flush_hook`, even when that work keeps running. The mod made the call and owns the work.
+  Test: remove every mod's call into xlibs. If anything in xlibs still runs, the rule is broken.
+- No hidden cache: an xlibs function answers from the game state as it is at the call.
+  Forbidden: a function that returns a stored answer about state that can change, kept behind the caller's back (a memo keyed on time, frame or call count).
+  Allowed: a memo of data fixed for the session (config, baked level data), stated in its LuaDoc, and a snapshot the caller builds and passes in as a parameter.
+  The caller owns that snapshot and drops it.
+  Test: change the state, then call again without passing a snapshot. If the old answer comes back, the rule is broken.
   Patterns: Memoization, sound only for a pure function (Michie, 1968). Flyweight, shared immutable intrinsic state (Gamma, Helm, Johnson, Vlissides, Design Patterns, 1994).
 - **Performance first.** Performance is the top priority and outranks features.
   A wrapper adds no overhead beyond the bridge call it wraps. One that cannot stay within budget moves its cost into the engine where the engine can carry it, otherwise we rework it.
@@ -679,46 +679,31 @@ Use game time for gameplay-facing timers (decay windows, cooldowns) so they resp
 
 ### xslice.script - Time-Sliced Iteration
 
-Spread array processing across frames. It processes `step` items per frame.
-Items drained (`func` returns true) are removed between passes. Remaining items are revisited in the next pass (circular).
-The queue finishes when all items drained, `func` returns false (early stop), or the queue is cancelled.
+xslice spreads an array across frames, `step` items per frame, and visits each item once.
+The queue ends after its last item, when func returns false, or on stop_queue, and on_done fires unless the stop is silent.
 
 Pattern: time slicing, amortize O(n) work across n/step frames.
 One shared `AddUniqueCall` drives all active queues.
 
 ```lua
--- One-pass drain-all (process every item once)
 xslice.start("campfire_scan", ids, {
     step = 100,
     func = function(id)
-        scan_entity(id)
-        return true  -- drain
-    end,
-    on_done = function() end,
-})
-
--- Circular (items stay until ready)
-xslice.start("spread_releases", entities, {
-    step = 3,
-    func = function(ent)
         if done_enough then return false end  -- early stop
-        if not ready(ent) then return nil end  -- keep, revisit
-        release(ent)
-        return true                            -- drain
+        scan_entity(id)
     end,
     on_done = function() end,
 })
 ```
 
 - `start(name, items, opts)` - Start queue. opts: `func(item, index)`, `on_done()`, `step`
-  - func returns: `true` = drain, `false` = early stop, `nil` = keep for next pass
+  - func returns: `false` = early stop, any other value moves on to the next item
   - Returns false if name already active or invalid args
   - Items array referenced, not copied. Do not modify while active.
-- `cancel(name, silent)` - Cancel queue. Fires `on_done` unless `silent` = true
+- `stop_queue(name, silent)` - Stop the queue. Fires `on_done` unless `silent` = true
 - `is_active(name)` - Check if queue is running
 
-Internals: deferred compaction. Survivors collected during each pass become the next pass's input.
-It runs O(step) per frame and O(n) per pass, with no per-item `table.remove`.
+It runs O(step) per frame and ends within ceil(n/step) frames.
 
 ### xmath.script - RNG
 
@@ -925,7 +910,7 @@ The one home for compatibility aliases. `on_game_start` installs each alias into
 - **TTL cleanup**: expired entries pruned on access or periodic sweep.
 - **Local caching**: `local time_global = time_global` for hot paths.
 - **Guard clauses**: early return on nil/invalid, max 2 nesting levels.
-- **Time slicing**: spread O(n) iteration across frames via `AddUniqueCall` + step index. Deferred compaction between passes.
+- **Time slicing**: spread O(n) iteration across frames via `AddUniqueCall` + step index, each item visited once.
 - **Dormant start function**: when an xlibs feature needs a hook on a vanilla function or a callback, xlibs ships a `start_*` function and never installs the hook itself.
   The function installs the hook through `xevent.register_hook`, which refuses a second wrap. Any number of consumers can call it.
   Each mod that uses the feature calls it from the mod's `on_game_start`. `xpda.start_news_hook` and `xcreature.start_trader_hook` are the models.

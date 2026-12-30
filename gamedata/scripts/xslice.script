@@ -1,4 +1,4 @@
---- xslice: time-sliced array iteration - amortize O(n) work across n/step frames, one AddUniqueCall driving all queues (deferred compaction)
+--- xslice: time-sliced array iteration that spreads O(n) work across n/step frames, one AddUniqueCall driving all queues
 
 local pairs, next, ipairs = pairs, next, ipairs
 local AddUniqueCall = AddUniqueCall
@@ -6,34 +6,26 @@ local AddUniqueCall = AddUniqueCall
 local _queues = {}
 local _running = false
 
--- Drain step items from a queue; returns true if the queue finished this frame.
--- @cost O(step) per call | 0 luabind (pure Lua loop + survivor array append)
+-- Visit the next step items of a queue once each, and return true when the queue finished this frame.
+-- @cost O(step) per call | 0 luabind (pure Lua loop)
 local function _run_queue_step(queue)
     local items = queue.items
     local len = queue.len
     local i = queue.index
     local func = queue.func
-    local survivors = queue.survivors
 
     local limit = i + queue.step - 1
     if limit > len then limit = len end
 
     for j = i, limit do
-        local result = func(items[j], j)
-        if result == false then return true end
-        if result ~= true then survivors[#survivors + 1] = items[j] end
+        if func(items[j], j) == false then return true end
     end
 
     if limit < len then
         queue.index = limit + 1
         return false
     end
-    if #survivors == 0 then return true end
-    queue.items = survivors
-    queue.len = #survivors
-    queue.index = 1
-    queue.survivors = {}
-    return false
+    return true
 end
 
 -- Drive all active queues, deferring on_done to after iteration for pairs() safety.
@@ -58,13 +50,12 @@ local function _update()
     end
 end
 
---- Start a time-sliced queue, processing step items per frame from an array.
---- Deferred compaction: survivors are collected per pass and swapped as the next input, no table.remove.
+--- Start a time-sliced queue that visits each item of an array once, step items per frame, and ends by the last item at the latest.
 --- @safety SAFE - pure Lua table iteration + AddUniqueCall registration
 --- @cost O(1) setup, O(step) per frame via _update | 0 luabind (AddUniqueCall is anomaly Lua _g.script registration)
 --- @param name string Unique queue name (rejected if already active)
---- @param items table Array to process (referenced, not copied; do not modify while active)
---- @param opts table { func(item,index)->true|false|nil, on_done(), step }
+--- @param items table Array to process (referenced, not copied, and the caller must not modify it while active)
+--- @param opts table { func(item,index) -> false stops the queue and any other return moves on, on_done(), step }
 --- @return boolean True if started
 function start(name, items, opts)
     if not name or not items or not opts or not opts.func then return false end
@@ -84,7 +75,6 @@ function start(name, items, opts)
         on_done = opts.on_done,
         step = step,
         index = 1,
-        survivors = {},
     }
     if not _running then
         _running = true
@@ -94,7 +84,7 @@ function start(name, items, opts)
 end
 
 --- Cancel a running queue, firing on_done unless silent.
---- Nils the queue entry; a pending _update iteration skips removed keys safely.
+--- Nils the queue entry, and a pending _update iteration skips the removed key.
 --- @safety SAFE - pure Lua table nil assignment
 --- @cost O(1) | 0 luabind (pure Lua hash assign)
 --- @param name string Queue name
