@@ -1,6 +1,6 @@
---- xmcm: MCM helpers (create_config)
+--- xmcm: MCM helpers (create_config, register_refresh)
 
-local pairs, SendScriptCallback = pairs, SendScriptCallback
+local pairs, rawget, SendScriptCallback, RegisterScriptCallback = pairs, rawget, SendScriptCallback, RegisterScriptCallback
 
 -- How long a reset's message stays on the HUD, the time every mod's reset used (da_mcm, dd_mcm, tz_mcm).
 local RESET_TIP_MS = 5000
@@ -50,4 +50,16 @@ function create_config(mod_id, defaults, path_builder)
         xpda.show_tip(msg, RESET_TIP_MS)
     end
     return cfg, getter, load, reset
+end
+
+--- Register a mod's config loader on the option events, ahead of every normal handler where the exe has callback tiers.
+--- Each handler that reacts to an option change then reads the new values.
+--- @safety SAFE - falls back to RegisterScriptCallback on an exe without RegisterScriptCallbackPre
+--- @cost O(1) | 2 registrations, once at the mod's on_game_start
+--- @src modded-exes/_g_patches.script (RegisterScriptCallbackPre, xray-monolith 0397a88c0), modded-exes/axr_main.script (callback tiers)
+--- @param load function the loader create_config returned
+function register_refresh(load)
+    local register = rawget(_G, "RegisterScriptCallbackPre") or RegisterScriptCallback
+    register("on_option_change", load)
+    register("mcm_option_restore_default", load)
 end

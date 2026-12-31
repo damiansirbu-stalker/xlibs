@@ -715,6 +715,8 @@ It runs O(step) per frame and ends within ceil(n/step) frames.
 
 - `create_config(mod_id, defaults, path_builder)` - Pre-seeded cfg table + per-key getter + load() refresher + reset(gui, msg) (every mod's mcm file uses this).
   The reset writes every default, saves, reloads, fires `mcm_option_restore_default` so the mod's own listeners follow, closes the page and shows the message as a tip.
+- `register_refresh(load)` - registers a mod's loader on `on_option_change` and `mcm_option_restore_default` in the exe's PRE callback tier where it exists (`RegisterScriptCallbackPre`), else as a normal callback.
+  A mod calls it once from its own on_game_start, so its other handlers read the changed values. Without it they run first on the tiered exes and read the old copy.
 
 ### xprofiler.script - Code Profiling
 

@@ -62,6 +62,9 @@
     - Removed has_anomaly, kept for AlifePlus 1.8.9. AlifePlus 1.8.10 calls has_artefact_anomaly.
     - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
 
+  xmcm
+    - Added register_refresh. A mod's MCM settings copy now refreshes before its other option handlers run, so a changed option takes effect at once.
+
   xlibs
     - Removed find_update, which no mod called.
     - Changed run_update_check to take an opts table. A check that asks past this launch's checked and offline marks passes { skip_launch_marks = true }.
