@@ -12,7 +12,9 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
   It holds no mod's policy, vocabulary, trace text, floor or toggle. Those stay in the mod, also when a second mod wants the same.
 - **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), never continuously every frame.
   A per-frame engine callback (`npc_on_update`) is only a carrier that throttles before doing anything.
-  We never place our code on a path the engine runs every frame (a visibility or fire functor).
+  A decision never runs on a path xray runs every frame, and a per-NPC effect decidable only there needs an engine change.
+  A hook xray polls on such a path, such as a planner evaluator or a combat-action callback, reads only the entity id and a flag or record a throttled decision wrote, and builds nothing.
+  Test: the hook body is an id read, a table read and its answer.
   The frame serves only to spread a fixed batch of n items with xslice: each item leaves on its first visit, and the batch ends within ceil(n/step) frames.
   Full rule and rationale: `doc/standards/stalker-code.md`, Performance.
 - **Steady-state silence.** xlibs modules never log. Instrumentation runs only through a consumer-created xlog logger in the consumer's own code.
