@@ -4,8 +4,6 @@ local type, rawget = type, rawget
 local math_abs, math_sqrt, math_acos = math.abs, math.sqrt, math.acos
 local ini_sys, RegisterScriptCallback, time_global = ini_sys, RegisterScriptCallback, time_global
 
-xmonster = xmonster or {}
-
 -- The fallback height for a species whose jump config never loads (bloodsucker.cpp:77,87): the chimera's (m_chimera.ltx:138-139).
 local FALLBACK_JUMP_HEIGHT = 6.0
 

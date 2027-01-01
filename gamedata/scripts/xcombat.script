@@ -10,8 +10,6 @@ local move, state_mgr, state_mgr_direction = move, state_mgr, state_mgr_directio
 local db, alife_object, ini_sys, IsWeapon, xmath = db, alife_object, ini_sys, IsWeapon, xmath
 local IsMonster, IsStalker, AC_ID = IsMonster, IsStalker, AC_ID
 
-xcombat = xcombat or {}
-
 local INVALID_LVID = 4294967295
 xcombat.INVALID_LVID = INVALID_LVID
 

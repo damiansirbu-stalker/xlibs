@@ -2,8 +2,6 @@
 
 local type, assert = type, assert
 
-xgraft = xgraft or {}
-
 -- Shared evaluator+action GOAP id; 188200 collided with an external companion surge-shelter scheme, 188347 verified unused and RESERVED.
 local TAKEOVER_ID = 188347
 
