@@ -7,8 +7,8 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
 ## Invariants
 
 - **Primitives only.** xlibs is a library of primitives. Code that two mods happen to share does not belong here for that reason alone.
-  A primitive is one engine or Anomaly mechanism, one data structure or one algorithm behind one call. It adds a guard, a meaning or a build probe to what it wraps (`doc/standards/stalker-code.md`, Engine use).
-  Its constants are engine-level facts that cut across mods, such as `xcombat.WEAPON_RANGES` and `xlevel.DANGER_TIER` (`doc/standards/stalker-code.md`, Structure).
+  A primitive is one engine or Anomaly mechanism, one data structure or one algorithm behind one call. It adds a guard, a meaning or a build probe to what it wraps (`doc/standards/stalker-code-standard.md`, Engine use).
+  Its constants are engine-level facts that cut across mods, such as `xcombat.WEAPON_RANGES` and `xlevel.DANGER_TIER` (`doc/standards/stalker-code-standard.md`, Structure).
   It holds no mod's policy, vocabulary, trace text, floor or toggle. Those stay in the mod, also when a second mod wants the same.
 - **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), never continuously every frame.
   A per-frame engine callback (`npc_on_update`) is only a carrier that throttles before doing anything.
@@ -16,7 +16,7 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
   A hook xray polls on such a path, such as a planner evaluator or a combat-action callback, reads only the entity id and a flag or record a throttled decision wrote, and builds nothing.
   Test: the hook body is an id read, a table read and its answer.
   The frame serves only to spread a fixed batch of n items with xslice: each item leaves on its first visit, and the batch ends within ceil(n/step) frames.
-  Full rule and rationale: `doc/standards/stalker-code.md`, Performance.
+  Full rule and rationale: `doc/standards/stalker-code-standard.md`, Performance.
 - **Steady-state silence.** xlibs modules never log. Instrumentation runs only through a consumer-created xlog logger in the consumer's own code.
   xchange rejects a bad or duplicate changeset registration silently. The registering mod checks the ids it passes.
 - Passive library: xlibs code runs only when a mod calls it.
@@ -31,10 +31,10 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
   Patterns: Memoization, sound only for a pure function (Michie, 1968). Flyweight, shared immutable intrinsic state (Gamma, Helm, Johnson, Vlissides, Design Patterns, 1994).
 - **Performance first.** Performance is the top priority and outranks features.
   A wrapper adds no overhead beyond the bridge call it wraps. One that cannot stay within budget moves its cost into the engine where the engine can carry it, otherwise we rework it.
-  See `doc/standards/stalker-code.md`, Performance.
+  See `doc/standards/stalker-code-standard.md`, Performance.
 - **Use the engine, don't work around it.** xlibs is the release-safe wrapper over the engine's and Anomaly layer's native mechanisms. It never reimplements what they already do.
   Callers escalate through the wrapper: use it, then nudge or correct it. We fix a defect in the engine or a performance cost in the engine, seam first. A full-file override is the last resort.
-  See `doc/standards/stalker-code.md`, Engine use.
+  See `doc/standards/stalker-code-standard.md`, Engine use.
 
 ---
 
@@ -228,7 +228,7 @@ Consumers call unconditionally, and the engine geometry switches on by itself wh
 
 - `set_aim_params(npc, max_angle, min_angle, min_speed, predict_time)` - Per-NPC sight swing/lead. Negative component reverts to the global ai_aim_* cvar. Floor: no-op, vanilla aim is the fallback
 - `set_vision_speed(npc, factor)` - Per-NPC vision acquisition factor composing with g_ai_vision_speed_boost.
-  Floor: no-op by design. The only script substitute is a per-frame functor wrap, banned by `stalker-code.md`, Performance
+  Floor: no-op by design. The only script substitute is a per-frame functor wrap, banned by `stalker-code-standard.md`, Performance
 - `set_fire_queue_scale(npc, size_k, interval_k)` - Per-NPC combat-planner burst-size and inter-burst-interval scale (PR #603), applied in select_queue_params.
   Vanilla-planner fire only (state_mgr fire states bypass it). Floor: no-op, vanilla queues are the fallback
 - `set_view_distance_factor(npc, factor)` - Per-NPC view-DISTANCE multiplier (PR #627) on object_visible_distance's return, the RANGE twin of set_vision_speed.
