@@ -1,9 +1,13 @@
 --- xmcm: MCM helpers (create_config, register_refresh)
 
-local pairs, rawget, SendScriptCallback, RegisterScriptCallback = pairs, rawget, SendScriptCallback, RegisterScriptCallback
+local pairs, rawget, type, debug, SendScriptCallback, RegisterScriptCallback = pairs, rawget, type, debug, SendScriptCallback, RegisterScriptCallback
 
 -- How long a reset's message stays on the HUD, the time every mod's reset used (da_mcm, dd_mcm, tz_mcm).
 local RESET_TIP_MS = 5000
+-- MCM's ui_mcm locals that hold a player's unapplied edits and each edited option's original value.
+local MCM_PENDING, MCM_ORIGINAL = "opt_temp", "opt_backup"
+-- CacheValue closes over a handful of ui_mcm locals; a walk past this many upvalues has missed the two tables.
+local MAX_UPVALUES = 32
 
 -- Config getter closure: reads ui_mcm.get(path) with a fallback to the defaults table; snapshot into cfg for hot paths.
 -- @safety SAFE - ui_mcm.get returns nil for missing keys, defaults table is fallback
@@ -17,6 +21,42 @@ local function create_getter(mod_id, defaults, path_builder)
         end
         return defaults[key]
     end
+end
+
+-- The CacheValue method MCM's pending tables hang on: the open dialog's, else the class's (UI_MCM, or UIMCM before 1.7).
+-- @cost O(1) | 0-1 luabind (the method read on the dialog)
+local function _get_cache_method(gui)
+    local method = gui and gui.CacheValue
+    if type(method) == "function" then return method end
+    local mcm = rawget(_G, "ui_mcm")
+    local class = mcm and (mcm.UI_MCM or mcm.UIMCM)
+    method = class and class.CacheValue
+    return type(method) == "function" and method or nil
+end
+
+--- Drop MCM's unapplied edit and its stored original for each config path, so a reset or profile that wrote them is not undone by a later Accept.
+--- MCM keeps both in ui_mcm locals (opt_temp, opt_backup) that its Cancel leaves; they are reached through CacheValue's upvalues, and other paths keep theirs.
+--- @safety SAFE - returns false and changes nothing when debug, the method or either table is missing
+--- @cost O(upvalues + paths) | 0 luabind
+--- @src anomaly MCM ui_mcm.script CacheValue (opt_backup then opt_temp, keyed path .. "/" .. opt), On_Accept (writes opt_temp), On_Cancel (keeps both)
+--- @param gui userdata|nil the UI_MCM instance a functor_ui passes
+--- @param paths table array of the config paths written, as passed to axr_main.config:w_value("mcm", path, value)
+--- @return boolean true when both tables were found and cleared for the paths
+function clear_pending(gui, paths)
+    local method = _get_cache_method(gui)
+    if not (method and debug and debug.getupvalue) then return false end
+    local pending, original
+    for i = 1, MAX_UPVALUES do
+        local name, value = debug.getupvalue(method, i)
+        if not name then break end
+        if name == MCM_PENDING then pending = value elseif name == MCM_ORIGINAL then original = value end
+    end
+    if type(pending) ~= "table" or type(original) ~= "table" then return false end
+    for k = 1, #paths do
+        pending[paths[k]] = nil
+        original[paths[k]] = nil
+    end
+    return true
 end
 
 --- Create a complete MCM config: pre-seeded table, getter, loader and reset, the table seeded from defaults with no ui_mcm call.
@@ -39,11 +79,15 @@ function create_config(mod_id, defaults, path_builder)
     end
     local function reset(gui, msg)
         local config = axr_main.config
+        local paths = {}
         for key, value in pairs(defaults) do
-            config:w_value("mcm", path_builder and path_builder(key) or (mod_id .. "/" .. key), value)
+            local path = path_builder and path_builder(key) or (mod_id .. "/" .. key)
+            config:w_value("mcm", path, value)
+            paths[#paths + 1] = path
         end
         config:save()
         load()
+        clear_pending(gui, paths)
         SendScriptCallback("mcm_option_restore_default")
         if gui and gui.owner and gui.owner.SetMsg then gui.owner:SetMsg(msg, 5) end
         if gui and gui.On_Cancel then gui:On_Cancel() end

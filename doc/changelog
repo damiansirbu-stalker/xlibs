@@ -69,6 +69,7 @@
     - Removed the three COMPASS names for the level, the smart name and the game time. COMPASS 2.0 calls the current ones.
 
   xmcm
+    - Added clear_pending, and a reset now uses it. A player's unapplied edits to the options a reset wrote no longer come back at the next Accept, and other mods' pending edits stay.
     - Added register_refresh. A mod's MCM settings copy now refreshes before its other option handlers run, so a changed option takes effect at once.
 
   xlibs
