@@ -4,7 +4,7 @@ local pairs, ipairs, next, type, alife_object, tostring = pairs, ipairs, next, t
 local math, table, tonumber = math, table, tonumber
 local string_match, string_format, table_concat = string.match, string.format, table.concat
 local character_community, alife, alife_record, alife_release, create_ini_file, vector = character_community, alife, alife_record, alife_release, create_ini_file, vector
-local debug, ini_file_ex = debug, ini_file_ex
+local debug, ini_file_ex, os_clock = debug, ini_file_ex, os.clock
 local xobject, xsquad, xlevel, xmath, xdata = xobject, xsquad, xlevel, xmath, xdata
 
 --- Stalker faction community names used as props keys in simulation_objects_props.ltx
@@ -15,7 +15,7 @@ local STALKER_FACTIONS = {
 local _section_faction_cache = {}
 local _npc_max_cache = {}
 local _npc_range_cache = {}
--- Lazy per-NPC role cache { sec, roles }, storing the detect-time section so a recycled id re-detects instead of serving stale roles.
+-- Per-NPC role store { sec, roles, at }, read only by a caller that passes cache_duration; the section guards a recycled id, at is os.clock.
 local _npc_role = {}
 local ANOMALY_RADIUS_SQR = 2500
 -- The kinds has_creatures tells apart, each the opts key a caller sets.
@@ -111,11 +111,11 @@ end
 -- Walk smart.npc_info and return the first online live NPC whose role set contains the asked role.
 -- Engine-authoritative (npc_info is the engine's smart roster); multi-role NPCs answer every matching lookup.
 -- @cost O(n) n=npc_info entries (typically 5-30) | per entry: 1 medium (xobject.get_go), 1 trivial (alive), 1 cached role set lookup
-local function _get_smart_role(smart, role)
+local function _get_smart_role(smart, role, cache_duration)
     if not smart or not smart.npc_info then return nil end
     for npc_id, _ in pairs(smart.npc_info) do
         local npc = xobject.get_go(npc_id)
-        if npc and npc:alive() and get_npc_roles(npc)[role] == true then return npc end
+        if npc and npc:alive() and get_npc_roles(npc, cache_duration)[role] == true then return npc end
     end
     return nil
 end
@@ -233,8 +233,8 @@ end
 
 -- Keep obj as the best seller when it is a service NPC nearer than best_dist.
 -- @cost O(1) | is_service_npc + 1 position luabind
-local function _select_nearer_seller(obj, pos, best, best_dist)
-    if not is_service_npc(obj) then return best, best_dist end
+local function _select_nearer_seller(obj, pos, best, best_dist, cache_duration)
+    if not is_service_npc(obj, cache_duration) then return best, best_dist end
     local seller_dist = pos:distance_to(obj:position())
     if seller_dist < best_dist then return obj, seller_dist end
     return best, best_dist
@@ -396,23 +396,23 @@ function remove_npc_role(npc_id)
     _npc_role[npc_id] = nil
 end
 
---- Get the SET of roles for an online NPC, cached for the session; multi-role NPCs return multiple keys true.
---- Pre-bind empty sets are not cached, so a later call after the NPC's logic binds re-detects.
+--- Get the SET of roles for an online NPC; multi-role NPCs return multiple keys true.
+--- With cache_duration it reuses a stored answer younger than that many real seconds; a detection refreshes the store unless read before the logic binds.
 --- @safety SAFE - nil-guarded; all engine reads are standard game_object methods
---- @cost O(1) | 1 luabind on hit (section verify vs id recycling), 2-5 luabind heavy on miss (community + clsid + section + optional r_string_ex)
---- @cost O(1) amortized | luabind cost as above
+--- @cost O(1) | 2 luabind on a stored hit (id + section verify), 2-5 more luabind heavy on a detection (community + clsid + optional r_string_ex)
 --- @src anomaly/utils_obj.script:74 (vanilla is_trader), anomaly/xr_logic.script:113 (engine trade= consumer)
 --- @param npc game_object Online NPC game_object
+--- @param cache_duration number|nil Seconds a stored answer stays valid; nil detects now
 --- @return table Role set, e.g. {trader=true, medic=true}. Empty table for non-service NPCs.
-function get_npc_roles(npc)
+function get_npc_roles(npc, cache_duration)
     if not npc then return {} end
     local id = npc:id()
     local sec = npc:section()
     local entry = _npc_role[id]
-    if entry ~= nil and entry.sec == sec then return entry.roles end
+    if cache_duration and entry ~= nil and entry.sec == sec and os_clock() - entry.at < cache_duration then return entry.roles end
     local roles = _get_role(npc, sec)
     if next(roles) ~= nil or (db.storage[id] and db.storage[id].section_logic) then
-        _npc_role[id] = { sec = sec, roles = roles }
+        _npc_role[id] = { sec = sec, roles = roles, at = os_clock() }
     end
     return roles
 end
@@ -421,27 +421,30 @@ end
 --- @safety SAFE - delegates to get_npc_roles
 --- @cost O(1) | 1 luabind on hit (section verify), 2-5 luabind heavy on miss
 --- @param npc game_object Online NPC game_object
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function is_trader_npc(npc)
-    return npc and get_npc_roles(npc).trader == true or false
+function is_trader_npc(npc, cache_duration)
+    return npc and get_npc_roles(npc, cache_duration).trader == true or false
 end
 
 --- Test if NPC is a medic. See get_npc_roles for the detection signals.
 --- @safety SAFE - delegates to get_npc_roles
 --- @cost O(1) | 1 luabind on hit (section verify), 2-5 luabind heavy on miss
 --- @param npc game_object Online NPC game_object
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function is_medic_npc(npc)
-    return npc and get_npc_roles(npc).medic == true or false
+function is_medic_npc(npc, cache_duration)
+    return npc and get_npc_roles(npc, cache_duration).medic == true or false
 end
 
 --- Test if NPC is a mechanic. See get_npc_roles for the detection signals.
 --- @safety SAFE - delegates to get_npc_roles
 --- @cost O(1) | 1 luabind on hit (section verify), 2-5 luabind heavy on miss
 --- @param npc game_object Online NPC game_object
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function is_mechanic_npc(npc)
-    return npc and get_npc_roles(npc).mechanic == true or false
+function is_mechanic_npc(npc, cache_duration)
+    return npc and get_npc_roles(npc, cache_duration).mechanic == true or false
 end
 
 --- Test if an online object is a live service NPC: a stalker or a trader-class object (Sidorovich, the Forester) holding the trader, medic or mechanic role.
@@ -450,12 +453,13 @@ end
 --- @cost O(1) | 1 clsid luabind for a stalker, 2 for a trader-class object, + 1 alive, plus get_npc_roles (cached)
 --- @src anomaly/_g.script(2838-2843, 2922-2927) IsStalker / IsTrader; anomaly/configs/creatures/m_person.ltx(4-9) m_trader is class AI_TRD_S
 --- @param obj game_object Online object
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function is_service_npc(obj)
+function is_service_npc(obj, cache_duration)
     if not obj then return false end
     if not (xcreature.is_stalker(obj) or xcreature.is_trader(obj)) then return false end
     if not obj:alive() then return false end
-    local roles = get_npc_roles(obj)
+    local roles = get_npc_roles(obj, cache_duration)
     return (roles.trader or roles.medic or roles.mechanic) and true or false
 end
 
@@ -464,9 +468,10 @@ end
 --- @cost O(n) n=npc_info entries (typically 5-30) | per entry: 1 medium (xobject.get_go) + 1 trivial (alive) + cached role
 --- @src anomaly/smart_terrain.script(801) self.npc_info entries; anomaly/utils_obj.script(74) is_trader
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return game_object|nil Online trader NPC, or nil if none online at this smart
-function get_smart_trader(smart)
-    return _get_smart_role(smart, "trader")
+function get_smart_trader(smart, cache_duration)
+    return _get_smart_role(smart, "trader", cache_duration)
 end
 
 --- Resolve the medic NPC at a smart. Walks npc_info, returns first live NPC whose get_npc_roles set contains "medic".
@@ -474,9 +479,10 @@ end
 --- @cost O(n) n=npc_info entries | per entry: 1 medium (xobject.get_go) + 1 trivial (alive) + cached role
 --- @src anomaly/smart_terrain.script(801); anomaly/xr_conditions.script(67) check_npc_medic
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return game_object|nil Online medic NPC, or nil if none online at this smart
-function get_smart_medic(smart)
-    return _get_smart_role(smart, "medic")
+function get_smart_medic(smart, cache_duration)
+    return _get_smart_role(smart, "medic", cache_duration)
 end
 
 --- Resolve the mechanic NPC at a smart. Walks npc_info, returns first live NPC whose get_npc_roles set contains "mechanic".
@@ -484,9 +490,10 @@ end
 --- @cost O(n) n=npc_info entries | per entry: 1 medium (xobject.get_go) + 1 trivial (alive) + cached role
 --- @src anomaly/smart_terrain.script(801); anomaly/xr_conditions.script(60) check_npc_mechanic
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return game_object|nil Online mechanic NPC, or nil if none online at this smart
-function get_smart_mechanic(smart)
-    return _get_smart_role(smart, "mechanic")
+function get_smart_mechanic(smart, cache_duration)
+    return _get_smart_role(smart, "mechanic", cache_duration)
 end
 
 --- Test if any live online NPC at the smart has role "trader".
@@ -494,9 +501,10 @@ end
 --- @cost O(n) n=npc_info entries | same as get_smart_trader
 --- @src anomaly/smart_terrain.script(801)
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function has_smart_trader(smart)
-    return _get_smart_role(smart, "trader") ~= nil
+function has_smart_trader(smart, cache_duration)
+    return _get_smart_role(smart, "trader", cache_duration) ~= nil
 end
 
 --- Test if any live online NPC at the smart has role "medic".
@@ -504,9 +512,10 @@ end
 --- @cost O(n) n=npc_info entries | same as get_smart_medic
 --- @src anomaly/smart_terrain.script(801)
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function has_smart_medic(smart)
-    return _get_smart_role(smart, "medic") ~= nil
+function has_smart_medic(smart, cache_duration)
+    return _get_smart_role(smart, "medic", cache_duration) ~= nil
 end
 
 --- Test if any live online NPC at the smart has role "mechanic".
@@ -514,9 +523,10 @@ end
 --- @cost O(n) n=npc_info entries | same as get_smart_mechanic
 --- @src anomaly/smart_terrain.script(801)
 --- @param smart smart_terrain Smart terrain to query
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return boolean
-function has_smart_mechanic(smart)
-    return _get_smart_role(smart, "mechanic") ~= nil
+function has_smart_mechanic(smart, cache_duration)
+    return _get_smart_role(smart, "mechanic", cache_duration) ~= nil
 end
 
 --- Owner faction of the nearest live SELLER (trader/barman, medic, mechanic) within radius of pos, measured to the seller itself.
@@ -527,15 +537,16 @@ end
 --- @src anomaly/db.script(70-83, 142-165) OnlineStalkers; anomaly/bind_trader.script(65) traders register through db.add_obj
 --- @param pos vector World position to measure from (the actor's position)
 --- @param radius number|nil Metres; default 60 (a base footprint)
+--- @param cache_duration number|nil Seconds a stored role answer stays valid (get_npc_roles)
 --- @return string|nil owner community, number|nil its distance, game_object|nil the seller - all nil if no seller within radius
-function find_base_owner(pos, radius)
+function find_base_owner(pos, radius, cache_duration)
     if not pos then return nil end
     local best, best_dist = nil, radius or SMART_RADIUS_M
     for _, obj in xcreature.iterate_online_stalkers() do
-        best, best_dist = _select_nearer_seller(obj, pos, best, best_dist)
+        best, best_dist = _select_nearer_seller(obj, pos, best, best_dist, cache_duration)
     end
     for _, obj in xcreature.iterate_online_traders() do
-        best, best_dist = _select_nearer_seller(obj, pos, best, best_dist)
+        best, best_dist = _select_nearer_seller(obj, pos, best, best_dist, cache_duration)
     end
     if not best then return nil end
     return best:character_community(), best_dist, best
@@ -944,37 +955,37 @@ function has_creatures(smart_id, community, opts)
     return _is_creatures_met(opts, has_allied, has_enemy, has_mutants)
 end
 
--- Lazy per-frame memo over _build_level_occupancy, the xsquad.get_task_targets shape: the candidate checks of one decision share one snapshot.
-do
-    local time_global = time_global
-    local by_level, built_frame = {}, nil
-    --- Count smarts on a level where a squad of the given community (string) or any community in the set is physically stationed.
-    --- A smart counts once per query; the snapshot of a level is built on the first call each frame and reused within it.
-    --- @scope global - walks SIMBOARD.smarts_by_names across all levels on rebuild
-    --- @safety SAFE - returns 0 on nil args or before SIMBOARD setup completes
-    --- @cost O(smarts w/ squads) pure Lua within a frame | first call per level each frame: O(all smarts) x xlevel.get_level_id + iterate_stationed_squads
-    --- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323)
-    --- @param factions string|table Community string, or set { [community] = true }
-    --- @param level_id number Level id (xlevel.get_level_id)
-    --- @return number Count of smarts with a stationed squad matching factions
-    function get_faction_count(factions, level_id)
-        if not factions or not level_id then return 0 end
-        local now = time_global()
-        if built_frame ~= now then by_level, built_frame = {}, now end
-        local by_smart = by_level[level_id]
-        if by_smart == nil then
-            by_smart = _build_level_occupancy(level_id) or false
-            by_level[level_id] = by_smart
-        end
-        if not by_smart then return 0 end
-        local is_set = type(factions) == "table"
-        local count = 0
-        for _, communities in pairs(by_smart) do
-            local matched = is_set and _has_faction_match(communities, factions) or (not is_set and communities[factions])
-            if matched then count = count + 1 end
-        end
-        return count
+-- Per-level occupancy snapshots { by_smart, at }, read only by a caller that passes cache_duration; at is os.clock.
+local _occupancy = {}
+
+--- Count smarts on a level where a squad of the given community (string) or any community in the set is physically stationed.
+--- A smart counts once per query. With cache_duration the level's snapshot younger than that many real seconds is reused, and every build refreshes it.
+--- @scope global - walks SIMBOARD.smarts_by_names across all levels on a build
+--- @safety SAFE - returns 0 on nil args or before SIMBOARD setup completes
+--- @cost O(smarts w/ squads) pure Lua on a stored snapshot | a build: O(all smarts) x xlevel.get_level_id + iterate_stationed_squads
+--- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323)
+--- @param factions string|table Community string, or set { [community] = true }
+--- @param level_id number Level id (xlevel.get_level_id)
+--- @param cache_duration number|nil Seconds a stored snapshot stays valid; nil builds now
+--- @return number Count of smarts with a stationed squad matching factions
+function get_faction_count(factions, level_id, cache_duration)
+    if not factions or not level_id then return 0 end
+    local stored = _occupancy[level_id]
+    local by_smart
+    if cache_duration and stored and os_clock() - stored.at < cache_duration then
+        by_smart = stored.by_smart
+    else
+        by_smart = _build_level_occupancy(level_id) or false
+        _occupancy[level_id] = { by_smart = by_smart, at = os_clock() }
     end
+    if not by_smart then return 0 end
+    local is_set = type(factions) == "table"
+    local count = 0
+    for _, communities in pairs(by_smart) do
+        local matched = is_set and _has_faction_match(communities, factions) or (not is_set and communities[factions])
+        if matched then count = count + 1 end
+    end
+    return count
 end
 
 --- Assign a squad to a smart's roster, or detach with nil - the roster-syncing wrap over SIMBOARD:assign_squad_to_smart.

@@ -4,7 +4,6 @@ local pairs, type, next, tostring, math_huge = pairs, type, next, tostring, math
 local string_format, table_concat = string.format, table.concat
 local alife, alife_object = alife, alife_object
 local get_object_story_id, IsStalker = get_object_story_id, IsStalker
-local time_global = time_global
 local xlevel, xmath, xdata = xlevel, xmath, xdata
 
 local INVALID_ENTITY_ID = xconst.INVALID_ENTITY_ID
@@ -44,48 +43,58 @@ local function _is_task_giver(squad, squad_id, cmd_id)
     return _has_giver_member(squad, givers)
 end
 
+local _NO_TASKS = {}
+
+-- The task manager's task table as it is now, or an empty one.
+local function _get_task_info()
+    local tm = task_manager and task_manager.get_task_manager()
+    return (tm and tm.task_info) or _NO_TASKS
+end
+
+-- The current_target objective id of an active task, nil for a failed or completed one.
+local function _get_active_target(tsk)
+    local ct = tsk.current_target
+    if ct and tsk.status ~= "fail" and tsk.status ~= "completed" then return ct end
+    return nil
+end
+
 -- Pure build (no state): the O(t) walk over active tasks, collecting each current_target objective id.
 local function _build_task_targets()
     local set = {}
-    local tm = task_manager and task_manager.get_task_manager()
-    local ti = (tm and tm.task_info) or {}
-    for _, tsk in pairs(ti) do
-        local ct = tsk.current_target
-        if ct and tsk.status ~= "fail" and tsk.status ~= "completed" then
-            set[ct] = true
-        end
+    for _, tsk in pairs(_get_task_info()) do
+        local ct = _get_active_target(tsk)
+        if ct then set[ct] = true end
     end
     return set
 end
 
--- Lazy per-frame memo over _build_task_targets; cache state lives only in this do-block, rebuilt once per engine frame.
-do
-    local cache, cache_frame
-    --- Set of active tasks' current_target objective ids - each active CGeneralTask's map-marker alife id.
-    --- The only signal covering a generic quest target with no story_id and no task_squads/bounty/hostage entry.
-    --- @safety SAFE - nil-guarded (no task manager or no task_info yields an empty set)
-    --- @cost O(t) on the first call each frame, t=3-10 typical, reused within the frame | 0 luabind
-    --- @src anomaly/task_objects.script current_target, anomaly/task_manager.script task_info
-    --- @return table Set {[id]=true} of active-task objective ids (empty when none)
-    function get_task_targets()
-        local now = time_global()
-        if cache_frame ~= now then cache, cache_frame = _build_task_targets(), now end
-        return cache
+-- One walk of the active tasks, no table built: whether id is a current target, and whether any task has one.
+-- @cost O(t) t=3-10 typical | 0 luabind
+local function _find_active_target(ti, id)
+    local any = false
+    for _, tsk in pairs(ti) do
+        local ct = _get_active_target(tsk)
+        if ct then
+            if ct == id then return true, true end
+            any = true
+        end
     end
+    return false, any
 end
 
 -- Match member ids against active task targets (bounty/hostage registries plus current_target) in one squad_members walk.
--- @cost O(m*(b+h)) worst case | 1 luabind medium (npc_count) + squad_members iterator
-local function _check_member_target(squad)
+-- targets is the walk's set, or nil to read the tasks in ti per member with no table built.
+-- @cost O(m*(b+h+t)) worst case | 1 luabind medium (npc_count) + squad_members iterator
+local function _check_member_target(squad, targets, ti, has_targets)
     local bounties = axr_task_manager and axr_task_manager.bounties_by_id
     local hostages = axr_task_manager and axr_task_manager.hostages_by_id
-    local targets = get_task_targets()
-    local has_targets = next(targets) ~= nil
     if not bounties and not hostages and not has_targets then return false, nil end
     if squad:npc_count() == 0 then return false, nil end
     for member in squad:squad_members() do
         local member_id = member.id
-        if has_targets and targets[member_id] then return true, "current_target" end
+        if has_targets and (targets and targets[member_id] or not targets and _find_active_target(ti, member_id)) then
+            return true, "current_target"
+        end
         if bounties then for _, npc_id in pairs(bounties) do
             if npc_id == member_id then return true, "bounty" end
         end end
@@ -94,6 +103,24 @@ local function _check_member_target(squad)
         end end
     end
     return false, nil
+end
+
+-- The task-target test over a current_target set a walk built, or the tasks read as they are now when targets is nil.
+-- @cost O(1) on a task_squads hit | else O(t) task read + O(m*(b+h+t)) member walk, no table built
+local function _is_task_target(squad, targets)
+    if not squad then return true, "nil" end
+    if sim_offline_combat and sim_offline_combat.task_squads
+    and sim_offline_combat.task_squads[squad.id] then
+        return true, "task_squads"
+    end
+    if targets then
+        if targets[squad.id] then return true, "current_target" end
+        return _check_member_target(squad, targets, nil, next(targets) ~= nil)
+    end
+    local ti = _get_task_info()
+    local hit, any = _find_active_target(ti, squad.id)
+    if hit then return true, "current_target" end
+    return _check_member_target(squad, nil, ti, any)
 end
 
 -- Resolve the commander entity and section from a squad.
@@ -148,6 +175,35 @@ local function _check_active_role(squad, cmd_id, sec)
     return false, nil, nil
 end
 
+-- is_protected over a current_target set the caller built, or one built on demand when nil.
+local function _is_protected(squad, opts, targets)
+    if not squad then return true, "nil_squad" end
+    if not opts then return false end
+    if opts.exclude_filter then
+        local result = opts.exclude_filter(squad)
+        if result then return true, opts.exclude_filter_reason or "excluded", result end
+    end
+    if opts.exclude_scripted then
+        local scripted, detail = is_scripted(squad)
+        if scripted then return true, "is_scripted", detail end
+    end
+    local cmd_id, sec
+    if opts.exclude_permanent then
+        local perm, reason, name
+        perm, reason, name, cmd_id, sec = _check_permanent(squad)
+        if perm then return true, "is_permanent", reason, name end
+    end
+    if opts.exclude_active_role then
+        local role, reason, name = _check_active_role(squad, cmd_id, sec)
+        if role then return true, "has_active_role", reason, name end
+    end
+    if opts.exclude_task_target then
+        local task, detail = _is_task_target(squad, targets)
+        if task then return true, "is_task_target", detail end
+    end
+    return false
+end
+
 local function _is_excluded(squad_id, exclude_squad_id, exclude_ids)
     if squad_id == exclude_squad_id then return true end
     if exclude_ids and exclude_ids[squad_id] then return true end
@@ -163,7 +219,7 @@ end
 -- Validate a squad for queries, cheapest reject first: level, position, NPC count, smart exclusion, protection.
 -- The level check leads because xlevel.get_level_id is gvid-cached, so a wrong-level reject pays 0 luabind on a warm cache.
 -- @cost O(1) typical | 1-5 luabind (npc_count, get_level_id cold, is_protected)
-local function _is_base_valid(squad, opts)
+local function _is_base_valid(squad, opts, targets)
     if not squad then return false end
     if opts.level_id and xlevel.get_level_id(squad) ~= opts.level_id then return false end
     if not squad.position then return false end
@@ -171,7 +227,7 @@ local function _is_base_valid(squad, opts)
     local faction = squad.player_id
     if not faction then return false end
     if opts.exclude_at_smart_id and squad.smart_id == opts.exclude_at_smart_id then return false end
-    if is_protected(squad, opts) then return false, nil, FLAG_PROTECTED end
+    if _is_protected(squad, opts, targets) then return false, nil, FLAG_PROTECTED end
     return true, faction
 end
 
@@ -187,10 +243,11 @@ local function _iterate_squads(pos, opts, visit)
     local max_dist_sqr = opts.max_distance * opts.max_distance
     local min_dist_sqr = (opts.min_distance or 0) ^ 2
     local skipped_protected = 0
+    local targets = opts.exclude_task_target and _build_task_targets() or nil
     for squad_id in pairs(pool) do
         if _is_excluded(squad_id, exclude_squad_id, exclude_ids) then goto continue end
         local squad = sim:object(squad_id)
-        local ok, comm, skip_reason = _is_base_valid(squad, opts)
+        local ok, comm, skip_reason = _is_base_valid(squad, opts, targets)
         if not ok then
             if skip_reason == FLAG_PROTECTED then skipped_protected = skipped_protected + 1 end
             goto continue
@@ -232,6 +289,16 @@ function is_squad(obj)
        and obj:clsid() == CLSID_SQUAD
 end
 
+--- Set of active tasks' current_target objective ids - each active CGeneralTask's map-marker alife id, built from the tasks as they are now.
+--- The only signal covering a generic quest target with no story_id and no task_squads/bounty/hostage entry.
+--- @safety SAFE - nil-guarded (no task manager or no task_info yields an empty set)
+--- @cost O(t) t=3-10 typical | 0 luabind
+--- @src anomaly/task_objects.script current_target, anomaly/task_manager.script task_info
+--- @return table Set {[id]=true} of active-task objective ids (empty when none)
+function get_task_targets()
+    return _build_task_targets()
+end
+
 --- Check if a squad is an active task target via three signals: task_squads, the current_target objective id, and the bounty/hostage registries.
 --- Squad-level checks are O(1) hashes; the member-level checks share one squad_members walk in _check_member_target.
 --- @safety SAFE - nil-guarded, returns true for nil (fail-safe)
@@ -241,13 +308,7 @@ end
 --- @return boolean True if squad is a task target (nil squad returns true for safety)
 --- @return string|nil Reason: "nil", "task_squads", "current_target", "bounty", "hostage"
 function is_task_target(squad)
-    if not squad then return true, "nil" end
-    if sim_offline_combat and sim_offline_combat.task_squads
-    and sim_offline_combat.task_squads[squad.id] then
-        return true, "task_squads"
-    end
-    if get_task_targets()[squad.id] then return true, "current_target" end
-    return _check_member_target(squad)
+    return _is_task_target(squad)
 end
 
 --- Get a squad commander's character rank as an integer: online game_object first, else the offline cse:rank().
@@ -411,32 +472,9 @@ end
 --- @return string|nil detail (sub-reason: "story_id", "trader", "task_giver", "companion", "scripted:target", etc.)
 --- @return string|nil name (section_name, from permanent cache)
 function is_protected(squad, opts)
-    if not squad then return true, "nil_squad" end
-    if not opts then return false end
-    if opts.exclude_filter then
-        local result = opts.exclude_filter(squad)
-        if result then return true, opts.exclude_filter_reason or "excluded", result end
-    end
-    if opts.exclude_scripted then
-        local scripted, detail = is_scripted(squad)
-        if scripted then return true, "is_scripted", detail end
-    end
-    local cmd_id, sec
-    if opts.exclude_permanent then
-        local perm, reason, name
-        perm, reason, name, cmd_id, sec = _check_permanent(squad)
-        if perm then return true, "is_permanent", reason, name end
-    end
-    if opts.exclude_active_role then
-        local role, reason, name = _check_active_role(squad, cmd_id, sec)
-        if role then return true, "has_active_role", reason, name end
-    end
-    if opts.exclude_task_target then
-        local task, detail = is_task_target(squad)
-        if task then return true, "is_task_target", detail end
-    end
-    return false
+    return _is_protected(squad, opts)
 end
+
 
 --- Iterate all SIMBOARD squads as resolved server entities, skipping deleted ones (nil from alife_object).
 --- The caller must not mutate SIMBOARD.squads mid-iteration (next() continuation is then undefined); collect ids first, mutate after.
@@ -556,15 +594,15 @@ function find_squad(pos, opts)
     return best_squad
 end
 
---- Find multiple squads matching the criteria in opts - as find_squad, but returns a RANDOM-SIZED sample.
---- xmath.select_n takes a uniformly random 1..max_count from the candidate pool (deliberate dispatch variability).
+--- Find multiple squads matching the criteria in opts - as find_squad, but returns up to max_count of them, picked at random.
+--- The pool is every match within range; xmath.shuffle_partial draws min(max_count, pool) of them.
 --- @scope global - iterates the supplied pool (SIMBOARD.squads across all levels when opts.source is nil)
 --- @safety SAFE - SIMBOARD iteration, alife_object returns nil for deleted
 --- @cost O(n) squads in pool | per squad: 1 medium (sim:object) + 1 trivial (distance_to_sqr); is_protected adds up to 4 luabind on commander resolve
 --- @src anomaly/sim_board.script(84), anomaly/_g.script(2062), xray/xrGame/alife_object_registry_inline.h(36)
 --- @param pos vector Origin position
 --- @param opts table { as find_squad, plus max_count, plus match = fn(squad) -> boolean evaluated after the distance gate, before the sample }
---- @return table Array of squad server objects, sized uniformly random 1..max_count (empty when no candidate or max_count is below 1)
+--- @return table Array of squad server objects, min(max_count, pool) long (empty when no candidate or max_count is below 1)
 --- @return number Count of candidates skipped by the is_protected filter
 function find_squads(pos, opts)
     if not xmath.check_pos(pos) or not opts or not opts.max_distance then return {} end
@@ -575,8 +613,9 @@ function find_squads(pos, opts)
     end)
     if walked == nil then return {} end
     local max_count = opts.max_count or DEFAULT_MAX_SQUADS
-    if #candidates == 0 then return candidates, skipped_protected end
-    local _, take = xmath.select_n(candidates, max_count)
+    local take = #candidates < max_count and #candidates or max_count
+    if take < 1 then return {}, skipped_protected end
+    xmath.shuffle_partial(candidates, take)
     local result = {}
     for i = 1, take do result[i] = candidates[i] end
     return result, skipped_protected
@@ -713,11 +752,12 @@ function release_squads(opts)
     if not sim or not SIMBOARD or not SIMBOARD.squads then return 0 end
 
     local ids = {}
+    local targets = _build_task_targets()
     for squad in iterate_squads() do
         if common_only and not squad.common then goto continue end
         if is_permanent_squad(squad) then goto continue end
         if has_active_role(squad) then goto continue end
-        if is_task_target(squad) then goto continue end
+        if _is_task_target(squad, targets) then goto continue end
         ids[#ids + 1] = squad.id
         ::continue::
     end

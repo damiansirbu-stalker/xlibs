@@ -22,6 +22,8 @@
     - Added icons for any mod's windows: Tabler line icons, white so a window tints them, each named xlibs_icon_ and the icon's name.
 
   xsmart
+    - Changed get_npc_roles and every function that reads it, get_faction_count too, to keep an answer only when the caller passes cache_duration in seconds.
+      Without it they read the game as it is, so a stalker who takes a trader job counts as a trader at once.
     - Added is_hub. It says whether a trader, medic or mechanic works at a smart.
     - Added is_outpost. It says whether people live at a smart that is not a hub: Anomaly tags it a base, or it has an emission shelter and is not a mutant den.
     - Changed is_base to mean a hub or an outpost. It still answers true for every smart Anomaly tags a base and now also for the hubs and sheltered camps the tag misses, so a mod that keeps its spawns or reactions away from bases covers more places.
@@ -45,6 +47,7 @@
     - Changed stash collection to clear a rare stash's map marker too, as the game does when the player empties a stash.
 
   xsquad
+    - Changed get_task_targets, is_task_target and is_protected to read the tasks at each call. A quest taken a moment ago protects its squad at once.
     - Fixed is_permanent_squad and is_protected keeping a squad protected after its trader or named leader died. The leader's identity is now read each time, and a story squad stays protected for its whole life.
     - Changed find_squads to return no squad when max_count is below 1.
     - Added opts.match to find_squads, a test each squad in range must pass before the sample, as has_squad already takes. A mod that filtered the sample by species or temper got fewer squads than it asked for.

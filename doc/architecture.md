@@ -25,7 +25,8 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
   Test: remove every mod's call into xlibs. If anything in xlibs still runs, the rule is broken.
 - No hidden cache: an xlibs function answers from the game state as it is at the call.
   Forbidden: a function that returns a stored answer about state that can change, kept behind the caller's back (a memo keyed on time, frame or call count).
-  Allowed: a memo of data fixed for the session (config, baked level data), stated in its LuaDoc, and a snapshot the caller builds and passes in as a parameter.
+  Allowed: a memo of data fixed for the session (config, baked level data), stated in its LuaDoc, a snapshot the caller builds and passes in as a parameter,
+  and a stored answer the caller asks for with a cache_duration argument in seconds.
   The caller owns that snapshot and drops it.
   Test: change the state, then call again without passing a snapshot. If the old answer comes back, the rule is broken.
   Patterns: Memoization, sound only for a pure function (Michie, 1968). Flyweight, shared immutable intrinsic state (Gamma, Helm, Johnson, Vlissides, Design Patterns, 1994).
@@ -151,7 +152,7 @@ xsquad.release_squad(squad)
 - `is_permanent_squad(squad)` - Permanent identity check (story, trader, named_npc, empty). The story id is kept per squad, fixed from register to unregister; the trader and named_npc identity follows the commander, the lowest member id, and is read live, since he changes when he dies
 - `has_active_role(squad)` - Dynamic role check (task_giver, companion)
 - `is_task_target(squad)` - Task target check (task_squads hash + current_target objective id + bounty/hostage member fallback)
-- `get_task_targets()` - Per-frame-cached set {[id]=true} of active tasks' current_target objective ids, for entity-level protection lookups (e.g. an online guard's orphan path)
+- `get_task_targets()` - Set {[id]=true} of active tasks' current_target objective ids, built from the tasks at the call, for entity-level protection lookups (e.g. an online guard's orphan path)
 - `is_scripted(squad)` - Check engine/vanilla scripting fields (scripted_target, condlist, random_targets)
 - `is_squad(obj)` - clsid guard: true only for sim_squad_scripted instances (id-recycling defense)
 - `has_squad(pos, opts)` - Short-circuiting boolean: any squad within max_distance matches?
@@ -510,21 +511,21 @@ SIMBOARD roster (sim-intent membership, NOT physical occupancy):
 - `has_faction_squad(smart_id, faction, exclude_id)` - True if any stationed squad of given faction
 - `has_creatures(smart_id, community, opts)` - True when the stationed squads match each kind in opts { allied, enemy, mutants }: true = present, false = absent, nil = either.
   Allied and enemy stalkers are read against community (own faction counts as allied); a mutant group is a mutant whoever asks. Callers pass a module constant opts.
-- `get_faction_count(factions, level_id)` - Count of smarts on the level with a stationed squad of the community (string) or of any community in the set (table).
-  It snapshots stationed communities per level, rebuilt on the first call of each frame.
+- `get_faction_count(factions, level_id, cache_duration)` - Count of smarts on the level with a stationed squad of the community (string) or of any community in the set (table).
+  It snapshots stationed communities per level, reused only inside the caller's cache_duration seconds and built fresh without one.
 - `is_smart_empty(smart_id)` - No squads assigned (raw roster check, includes in-transit)
 
 Service NPC resolution (online + actor-level via npc_info walk):
-- `get_npc_roles(npc)` - SET of roles `{trader=true, medic=true, mechanic=true}` (any subset, empty for non-service NPCs).
+- `get_npc_roles(npc, cache_duration)` - SET of roles `{trader=true, medic=true, mechanic=true}` (any subset, empty for non-service NPCs).
   Multi-role NPCs (Yar = medic+trader, mechanics with dm_init_trader = mechanic+trader) populate multiple keys.
-  Cached per NPC id with a section verify on hit (id-recycling defense).
+  With cache_duration it reuses a stored answer younger than that many real seconds, with a section verify on hit (id-recycling defense); every detection refreshes the store.
   It reads four signals: community="trader", clsid=script_trader/trader, section substring patterns, and the trade= field in the active logic block.
   The trade= classifier is Demonized-style, per Trader Destockifier `trader_autoinject.script:85`. level_spot is NOT used (false-positives on quest NPCs).
-- `is_trader_npc(npc)`, `is_medic_npc(npc)`, `is_mechanic_npc(npc)` - Boolean wrappers checking `get_npc_roles(npc)[role]`
-- `is_service_npc(obj)` - A live stalker or trader-class NPC holding the trader, medic or mechanic role. Barmen count as traders.
-- `find_base_owner(pos, radius)` - The nearest live service NPC within radius: its community, its distance and the NPC itself.
+- `is_trader_npc(npc, cache_duration)`, `is_medic_npc(npc, cache_duration)`, `is_mechanic_npc(npc, cache_duration)` - Boolean wrappers checking `get_npc_roles(npc, cache_duration)[role]`
+- `is_service_npc(obj, cache_duration)` - A live stalker or trader-class NPC holding the trader, medic or mechanic role. Barmen count as traders.
+- `find_base_owner(pos, radius, cache_duration)` - The nearest live service NPC within radius: its community, its distance and the NPC itself.
   It walks `db.OnlineStalkers` plus `xcreature.iterate_online_traders()`, 23.6 us a call with 33 stalkers online, where the full online walk took 254 us. It reads the community from the NPC, and Sidorovich reads "trader".
-- `get_smart_trader(smart)`, `get_smart_medic(smart)`, `get_smart_mechanic(smart)` - First online live NPC at smart with role in their set, or nil
+- `get_smart_trader(smart, cache_duration)`, `get_smart_medic(smart, cache_duration)`, `get_smart_mechanic(smart, cache_duration)` - First online live NPC at smart with role in their set, or nil
 - `has_smart_trader(smart)`, `has_smart_medic(smart)`, `has_smart_mechanic(smart)` - Boolean variants
 
 Squad-smart interaction:
