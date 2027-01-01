@@ -100,15 +100,15 @@ xbus.publish("event:name", { key = value })
 
 ```lua
 local is_mutant = xcreature.is_mutant(entity_id)
-local community = xcreature.community(entity_id)
+local community = xcreature.get_community(entity_id)
 local name = xcreature.get_name(entity_id)
 ```
 
 - `is_stalker(input)`, `is_mutant(input)`, `is_npc(input)` - Entity type checks
 - `is_trader(input)` - True if entity is Script_Trader CSE (clsid 37 / 36). Catches Sidorovich-class
-- `make_trader(npc, cfg_path, stock_now)` - Make an online NPC a functional shopkeeper from a vanilla trade config (trade_manager.trade_init + optional immediate stock).
+- `create_trader(npc, cfg_path, stock_now)` - Make an online NPC a functional shopkeeper from a vanilla trade config (trade_manager.trade_init + optional immediate stock).
   Never touches character_community, so faction-scoped trade systems keep seeing it
-- `community(input)` - Get faction community
+- `get_community(input)` - Get faction community
 - `get_name(input)` - Translated name. Translate-first for mutants (inv_name, then section key, then the English hash), memoized per section.
   Returns nil for nil entities and nameless stalkers - callers pick the fallback
 - `get_money(obj)`, `give_money(obj, amount)`, `transfer_money(from, amount, to)` - Ruble reads and moves, u32-underflow guarded
@@ -133,13 +133,13 @@ local name = xcreature.get_name(entity_id)
 
 ```lua
 local squads = xsquad.find_squads(pos, { factions = outlaws, max_distance = 500, level_id = lvl })
-xsquad.acquire_squad(squad, smart, true)
+xsquad.set_target_smart(squad, smart, true)
 xsquad.release_squad(squad)
 ```
 
 - `find_squad(pos, opts)`, `find_squads(pos, opts)` - Find matching squads; find_squads and has_squad take `opts.match`, a per-squad test run after the distance gate and, in find_squads, before it draws up to max_count of the matches at random
-- `acquire_squad(squad, smart, rush)` - Take scripted control, direct to smart terrain
-- `target_actor(squad, rush)` - Script squad to chase actor (engine-native pursuit)
+- `set_target_smart(squad, smart, rush)` - Take scripted control, direct to smart terrain
+- `set_target_actor(squad, rush)` - Script squad to chase actor (engine-native pursuit)
 - `release_squad(squad)` - Release from scripted control, return to simulation
 - `release_squads(opts)` - Bulk release with filter
 - `create_squad(smart, section)` - Spawn a squad at a smart through the vanilla board path (roster + squad_on_npc_creation native)
@@ -160,17 +160,17 @@ xsquad.release_squad(squad)
 - `get_commander_rank(squad)`, `get_commander_name(squad)` - Commander metadata reads
 - `is_protected(squad, opts)` - Unified protection check. Runs guards in order: exclude_filter, is_scripted, is_permanent, has_active_role, is_task_target.
   Shares commander resolution across checks. Each guard toggled via opts flags.
-- `reassert_target(squad, target)` - Restore scripted_target if cleared by another mod between scans
-- `iter_squads()` - Iterator over all SIMBOARD squads
-- `iter_member_ids(squad)` - Iterator yielding member entity IDs
-- `squad_record(squad)` - One-line per-squad diagnostic record (community, pid, level, npc count, current smart, target, commander role and name).
-- `dump_squads()` - Diagnostic string of all SIMBOARD squads (one `squad_record()` per squad)
+- `set_target(squad, target)` - Restore scripted_target if cleared by another mod between scans
+- `iterate_squads()` - Iterator over all SIMBOARD squads
+- `iterate_member_ids(squad)` - Iterator yielding member entity IDs
+- `format_squad_record(squad)` - One-line per-squad diagnostic record (community, pid, level, npc count, current smart, target, commander role and name).
+- `format_squads()` - Diagnostic string of all SIMBOARD squads (one `format_squad_record()` per squad)
 
 ### xcombat.script - Combat AI Primitives
 
 ```lua
 xcombat.set_combat(npc, { fire = xcombat.FIRE, posture = xcombat.CROUCH, movement = xcombat.STILL, facing = xcombat.FACE_ENEMY, enemy = enemy })
-xcombat.send_to(npc, xcombat.find_cover(npc, enemy_pos))
+xcombat.set_destination(npc, xcombat.find_cover(npc, enemy_pos))
 if xcombat.fire_make_sense(npc, enemy) then ... end
 ```
 
@@ -187,7 +187,7 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
   X-Ray's reload line, the `ai_reload_threshold` cvar probed once, else its default 0.5.
 - `is_unlimited_ammo()`, `has_spare_ammo(npc)` - The `g_ai_unlimited_ammo` cvar, probed once, true on an exe without it; and rounds to refill the magazine in his hands, that cvar on or rounds of the loaded type carried.
   X-Ray's own ammo test counts the magazine too, so a partial magazine with nothing carried passes it and fails this one.
-- `sees(npc, obj)`, `sees_within(npc, obj, radius)`, `get_unseen_ms(npc, enemy, tg)`, `get_track_pos(npc, enemy, sees)` - Enemy-memory reads.
+- `can_see(npc, obj)`, `can_see_within(npc, obj, radius)`, `get_unseen_ms(npc, enemy, tg)`, `get_track_pos(npc, enemy, sees)` - Enemy-memory reads.
   Visible right now (the engine's accumulated visible_now).
   Visible now AND within radius metres (distance tested first, for close-range checks where full combat-sight range is wrong).
   Any-sense recency, and live-or-last-known position.
@@ -218,7 +218,7 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
   A pick lies within the radius of the search position: X-Ray's evaluator scores its last pick again within 3 x radius of a moved search (`cover_manager_inline.h`, `CCoverManager::best_cover`), so each search empties the evaluator before and after with two calls under half a metre, the second larger so it cannot be answered from the 1 s inertia, and a pick outside the radius is refused.
   All are claim-aware and search from the NPC's position; the directional two floor on `min(stand,crouch)` toward the threat, `opts.radius` required. find_free_lane is clear-lane fans that take any ground away, shorter lanes included.
   find_back_lane backs him away from a point: each heading is asked the length that ends `opts.goal_m` from it, the end is measured, and only one at least `opts.min_m` out and within `opts.max_walk_m` is returned. See `doc/library/modding/cover-and-los-queries.md`.
-- `send_to(npc, vid)`, `is_arrived(npc)` - Engine-routed movement (nearest-accessible fallback) and arrival truth
+- `set_destination(npc, vid)`, `is_arrived(npc)` - Engine-routed movement (nearest-accessible fallback) and arrival truth
 - `is_indoor(pos)` - Indoor-level table plus a roof-and-wall raycast
 - `register_cover(lvid, owner_id)`, `release_cover(lvid, owner_id)` - Ownership-checked reservation over the VANILLA `db.used_level_vertex_ids` ledger, so a claim coordinates with vanilla cover schemes (axr_fight_from_cover and kin) and other AT NPCs; the cover finders consult it to skip a held node.
 - `get_squad_ordinal(squad_id, npc_id)` - Stable per-member spread bucket
@@ -325,7 +325,7 @@ xinventory.release_item(item)
 -- Policy primitives: load LTX policy, count NPC inventory, surface surplus
 local policy = xinventory.load_policy("alifeplus\\ap_trade_policy.ltx",
     { "ap_trade_policy_rookie", "ap_trade_policy_veteran" }, { profit_max = true })
-local counts = xinventory.classify(npc, opts)  -- { [category] = count } (ammo in rounds)
+local counts = xinventory.collect_policy_counts(npc, opts)  -- { [category] = count } (ammo in rounds)
 xinventory.iterate_surplus(npc, opts, {
     rules = policy.ap_trade_policy_rookie.rules,
     counts = counts,
@@ -414,7 +414,7 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 - `load_policy(path, sections, specials_set)` - generic LTX loader. Each named section yields `{ entries, rules, specials }`.
   `entries` is in key order, the order the engine stores a section's lines in (sorted by key at load, `Xr_ini.cpp:414-424`), never the file's line order; a consumer that walks it (BUY / LOOT priority) gets alphabetical priority. `rules` is the hash for O(1) per-category lookup.
   `specials` carries numeric keys named in `specials_set` (`profit_max`, `extras_max`, `fill_max`).
-- `classify(npc, opts, rules, max_items)` - per-category count walker for an online NPC. Single iterate, ammo categories in rounds, others in items.
+- `collect_policy_counts(npc, opts, rules, max_items)` - per-category count walker for an online NPC. Single iterate, ammo categories in rounds, others in items.
   Skips untouchable + equipped via `get_category`. Optional `max_items` caps the walk and is returned as a second value on truncation.
 - `iterate_surplus(npc, opts, ctx)` - surfaces items while `count > max`. `ctx = { rules, counts, on_surplus, max_items }`.
   Optional `ctx.max_items` caps the walk (pass the value `classify` used so both walks cover the same first-N items).
@@ -455,7 +455,7 @@ local level_id = xlevel.get_level_id(se_obj)
 local valid = xlevel.is_valid_lvid(se_obj)
 ```
 
-- `get_level_id(se_obj)` - Level ID from server entity (pcall-guarded)
+- `get_level_id(se_obj)` - Level ID from server entity (nil-guarded, memoized per game vertex)
 - `get_actor_level()` - Actor's current level ID
 - `get_level_name(level_id)`, `resolve_level_id(name)` - Level id <-> name resolution (session-cached)
 - `get_smart_name(smart)` - Translated smart terrain name
@@ -485,7 +485,7 @@ Smart property predicates (read from smart.props / engine fields):
 - `has_hazard_anomaly(smart)` / `is_hazard_anomaly_near(pos, radius)` - Within 50m / radius of any online hazard anomaly field (bind_anomaly_field.fields_by_names, the zones that hurt)
 - `has_artefact_anomaly(smart)` / `is_artefact_anomaly_near(pos, radius)` - Within 50m / radius of any online artefact anomalous zone (db.anomaly_by_name, section anomal_zone, where artefacts spawn)
 - `has_animated_jobs(smart)` - Has any non-stub stalker job (excludes generic_point / campfire_point stubs)
-- `accepts_faction(smart, faction)` - Engine target_precondition Tier 1: props.all OR props.all_stalker/all_monster OR props[faction]
+- `can_accept_faction(smart, faction)` - Engine target_precondition Tier 1: props.all OR props.all_stalker/all_monster OR props[faction]
 - `is_near_campfire(smart, position, radius)` - Position within radius of one of the smart's campfires
 
 Smart finders:
@@ -495,7 +495,7 @@ Smart finders:
 - `find_first_smart(opts)` - Distance-free variant. First matching smart in pool iteration order
 - `find_smarts_spawning(level_id, faction)` - Array of smarts on level whose recipes produce given faction
 - `get_named_smarts()` - Name-keyed smart lookup table (SIMBOARD.smarts_by_names read)
-- `smart_iter()` - Stateful iterator over all SIMBOARD smart terrains
+- `iterate_smarts()` - Stateful iterator over all SIMBOARD smart terrains
 
 SIMBOARD roster (sim-intent membership, NOT physical occupancy):
 - `get_smart_squads(smart_id)` - Raw SIMBOARD.smarts[id].squads hash
@@ -517,7 +517,7 @@ SIMBOARD roster (sim-intent membership, NOT physical occupancy):
 
 Service NPC resolution (online + actor-level via npc_info walk):
 - `get_npc_roles(npc, cache_duration)` - SET of roles `{trader=true, medic=true, mechanic=true}` (any subset, empty for non-service NPCs).
-  Multi-role NPCs (Yar = medic+trader, mechanics with dm_init_trader = mechanic+trader) populate multiple keys.
+  Multi-role NPCs (Yar = mechanic+trader, mechanics with dm_init_trader = mechanic+trader) populate multiple keys.
   With cache_duration it reuses a stored answer younger than that many real seconds, with a section verify on hit (id-recycling defense); every detection refreshes the store.
   It reads four signals: community="trader", clsid=script_trader/trader, section substring patterns, and the trade= field in the active logic block.
   The trade= classifier is Demonized-style, per Trader Destockifier `trader_autoinject.script:85`. level_spot is NOT used (false-positives on quest NPCs).
@@ -573,8 +573,8 @@ Spawn helpers extracted to `xsmart_spawn.script`:
 - `find_stashes(pos, opts)` - Find revealed stashes near position (opts: max_distance, min_distance, level_id, max_count, exact-count take)
 - `is_stash_looted(id)` - caches[id] == true read: the player opened the box or collect_stash_items took the contents; vanilla's false (never filled, or emptied by the player) reads not looted
 - `get_stash_items(stash_id)` - Read-only stash contents as parsed item list
-- `loot_stash(id)` - Loot stash contents (marks looted, returns item list)
-- `fill_stash(id, items, add_marker)` - Fill stash with items
+- `collect_stash_items(stash_id)` - Loot stash contents (marks looted, returns item list)
+- `add_stash_items(stash_id, items, add_marker)` - Fill stash with items
 
 ### xsound.script - Sound Playback & Engine Sound Seams
 
@@ -679,7 +679,7 @@ Use game time for gameplay-facing timers (decay windows, cooldowns) so they resp
 - `create_fifo_cache(opts)` - Bounded FIFO cache with ring buffer eviction
   - `capacity` -> max entries (default 128)
   - `:get(key)`, `:set(key, value)`, `:has(key)` - O(1) hash lookup
-  - `:clear()`, `:size()`
+  - `:clear()`, `:get_size()`
   - Oldest entry evicted when capacity reached. Use false for negative cache entries.
 
 ### xslice.script - Time-Sliced Iteration
@@ -739,7 +739,7 @@ Source: xray-monolith/src/xrServerEntities/script_engine_script.cpp:127-196
 ### xinspect.script - Debug
 
 - `format_table(t, max_depth)` - Table to string (cycle detection, depth cap)
-- `userdata(obj)` - Userdata field enumeration
+- `format_userdata(obj)` - Userdata field enumeration of a live object; a released object is unsafe, since pcall cannot catch the C++ read
 
 ### xevent.script - Synthetic Callbacks
 
@@ -764,16 +764,16 @@ end)
 ### xpda.script - PDA/Map
 
 - `show_tip(msg, ms)` - A plain HUD tip through `news_manager.send_tip`, false without an actor
-- `send(caption, msg, icon)` - PDA message
-- `npc_tip(npc, msg, opts)` - NPC-attributed tip
-- `mark_squad(id, opts)`, `unmark_squad(id)`, `clear_squad_markers()`
-- `mark_entity(id, opts)`, `unmark_entity(id, type)`
+- `publish_news(caption, msg, icon)` - PDA message
+- `show_npc_tip(npc, msg, opts)` - NPC-attributed tip
+- `add_squad_marker(squad_id, opts)`, `remove_squad_marker(squad_id)`, `clear_squad_markers()`
+- `add_entity_marker(id, opts)`, `remove_entity_marker(id, marker_type)`
 - `start_news_hook()` - idempotent; wraps the vanilla `send_tip` sinks so every drawn PDA line stamps a shared last-news clock. Dormant until a consumer calls it; the wrap installs once no matter how many mods start it (`xevent.register_hook` refuses a second wrap).
 - `get_last_news()` - real-sec `os.clock` of the last PDA line from any source, 0 until the hook runs. A consumer gates its own flavour output on `os.clock() - get_last_news() < window`.
 
 ### xstring.script - Interpolation
 
-- `interpolate(template, vars)` - `"Hello {name}!"` -> `"Hello World!"`
+- `format_template(str, vars)` - `"Hello {name}!"` -> `"Hello World!"`
 
 ### xtime.script - Game Time
 

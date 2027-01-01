@@ -117,8 +117,8 @@ The design is strict inversion of control. Every module is state plus handlers, 
 It runs on proper data structures: a token-bucket rate limiter, a ring-buffer cache, a sliding-window counter, TTL maps, and a cooperative scheduler.
 The raycasting and range math are hand-written and tested live, and the engine sentinels come straight from the X-Ray C++ headers.
 The combat primitives run on my own engine changes: per-NPC aim, vision, fire, and selection gates written into xray-monolith and merged into the demonized exes.
-It calls the engine instead of reimplementing it. A wrapper costs only the bridge call it wraps, and no code runs every frame.
-It is the family's one rulebook. Every rule, policy, and check the mods share is implemented once, here, the same protection, distances, faction logic, and combat reads for all of them.
+It calls the engine instead of reimplementing it. A wrapper costs only the bridge call it wraps, and no decision runs every frame.
+It holds the engine mechanisms the mods share, implemented once, here: the same protection, distances, faction reads and combat reads for all of them, while each mod keeps its own policy.
 Profiled continuously with JitProfiler, an engine-native profiler. Manual tests run on unoptimized, single-threaded exes.
 Every commit runs the full pipeline locally and in CI: luacheck, a Selene build built for STALKER with flags the public build lacks, and a load test running every script against engine stubs.
 Rule layers then check crash safety, hotpath cost, engine correctness, complexity, architecture contracts, security, and the docs.
