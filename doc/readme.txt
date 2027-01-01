@@ -39,7 +39,7 @@ Collaborations:
 
 [ Hero image: xlibs-hero.gif - a mod runs with and without xlibs ]
 
-My work is free and open source, ships in most modpacks, and integrates with established projects.
+My work is free and open source, comes in most modpacks, and integrates with established projects.
 An organized group copies my work, defames, impersonates and review-bombs me across platforms.
 You can help with a review, a rating, a proper bug report, or a coffee on Ko-fi: https://ko-fi.com/damiansirbu
 
@@ -117,7 +117,7 @@ The design is strict inversion of control. Every module is state plus handlers, 
 It runs on proper data structures: a token-bucket rate limiter, a ring-buffer cache, a sliding-window counter, TTL maps, and a cooperative scheduler.
 The raycasting and range math are hand-written and tested live, and the engine sentinels come straight from the X-Ray C++ headers.
 The combat primitives run on my own engine changes: per-NPC aim, vision, fire, and selection gates written into xray-monolith and merged into the demonized exes.
-It uses the engine and never reimplements it. A wrapper costs only the bridge call it wraps, and no code runs every frame.
+It calls the engine instead of reimplementing it. A wrapper costs only the bridge call it wraps, and no code runs every frame.
 It is the family's one rulebook. Every rule, policy, and check the mods share is implemented once, here, the same protection, distances, faction logic, and combat reads for all of them.
 Profiled continuously with JitProfiler, an engine-native profiler. Manual tests run on unoptimized, single-threaded exes.
 Every commit runs the full pipeline locally and in CI: luacheck, a Selene build built for STALKER with flags the public build lacks, and a load test running every script against engine stubs.
@@ -156,7 +156,7 @@ The icons are Tabler Icons (https://tabler.io/icons), under the MIT License:
 Usage and License:
   Calling xlibs functions from your mod: intended use, no restrictions.
   Modpacks: allowed and encouraged. Keep the readme and license files.
-  Addons, patches, integrations: allowed. Credit "xlibs by Damian Sirbu" visibly on your mod page.
+  Addons, patches and integrations are allowed with visible credit.
   Reproducing the implementation in other software: not allowed, even with credit.
   The full license is in the LICENSE file and on GitHub.
 

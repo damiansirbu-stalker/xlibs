@@ -14,7 +14,7 @@
   xcreature
     - Fixed get_mutant_species keeping a squad's first answer. A squad of mixed species, such as a controller with dogs, now reads as the species of the mutant leading it now, and the answer changes when the leader dies.
     - Added iterate_task_givers. It walks the givers of the tasks still running, so a mod checking whether a stalker hands out a task reads the same list xlibs protects squads by.
-    - Added iterate_online_stalkers. It walks the stalkers that are online and never returns the player.
+    - Added iterate_online_stalkers. It walks the stalkers that are online and leaves the player out.
       The modded exes from 2026-12-03 put the player in the game's list of online stalkers, and a mod that walked that list treated him as an NPC.
     - Changed the unscriptable checks to cover Sidorovich and the Forester. Mods never move or despawn them.
 
@@ -99,7 +99,7 @@
     - Changed WEAPON_RANGES to three distances per weapon kind, min, optimal and effective, in place of min and max. get_range_band reads effective.
     - Added compute_range_state. It says whether an enemy is too close, outranges you, or is outranged by you, from both weapons and the distance.
     - Added stop_sudden_attack. It ends X-Ray's sudden attack, the straight walk at an enemy who does not see the stalker, and he goes back to his normal combat actions.
-    - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns none when no heading he can walk reaches it.
+    - Added find_back_lane. It finds a clear lane that ends a set distance from a threat, straight back or at an angle, and returns nil when every heading he can walk falls short of it.
     - Changed the names of the 2 directional cover finders to say what each returns. get_best_cover is find_good_cover, a cover that hides him well.
       get_quick_cover is find_any_cover, the best cover there is if it hides him at least partly.
     - Added get_move_speed. It reads a stalker's speed for one movement key from his own speed table, after every mod's patch, so a mod can plan how far he gets in a given time.
@@ -480,7 +480,7 @@
     - Added is_staggering and is_flinching. is_staggering wraps critically_wounded, the short critical-hit stagger and not the wounded state.
     - Added get_sight_target, the object and mode the sight manager holds.
     - Changed find_flee_lane to check its last-resort lane for obstacles, and to return nil when no lane is clear.
-    - Fixed a seized stalker staying aimed at his previous enemy and never firing. set_combat sets the sight on the committed target on every fire order.
+    - Fixed a seized stalker staying aimed at his previous enemy and holding his fire. set_combat sets the sight on the committed target on every fire order.
 
   xactor
     - Added get_talking_npc, the NPC the player trades or talks with.

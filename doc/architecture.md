@@ -10,7 +10,7 @@ Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses 
   A primitive is one engine or Anomaly mechanism, one data structure or one algorithm behind one call. It adds a guard, a meaning or a build probe to what it wraps (`doc/standards/stalker-code-standard.md`, Engine use).
   Its constants are engine-level facts that cut across mods, such as `xcombat.WEAPON_RANGES` and `xlevel.DANGER_TIER` (`doc/standards/stalker-code-standard.md`, Structure).
   It holds no mod's policy, vocabulary, trace text, floor or toggle. Those stay in the mod, also when a second mod wants the same.
-- **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), never continuously every frame.
+- **No steady-state per-frame work.** Ongoing work runs on a throttled interval or on a discrete engine event (hit, shot, spawn, option change), and per-frame work stays out.
   A per-frame engine callback (`npc_on_update`) is only a carrier that throttles before doing anything.
   A decision never runs on a path xray runs every frame, and a per-NPC effect decidable only there needs an engine change.
   A hook xray polls on such a path, such as a planner evaluator or a combat-action callback, reads only the entity id and a flag or record a throttled decision wrote, and builds nothing.
@@ -197,7 +197,7 @@ Registers no callbacks and holds no game state. Caches are session-stable exe pr
   These are engine beliefs (cover state the planner tracked), nil when there is no planner to ask.
 - `stop_sudden_attack(npc)` - Write the combat planner's `UseSuddenness` false, so the planner leaves `sudden_attack` on its next update. It writes through the current combat action's `storage`, since the planner's own `storage` field hands Lua a copy; false when there is none.
 - `set_combat(npc, opts)` - One command for weapon mode + posture + movement, resolved through the combat-state matrix so state and explicit posture/movement never contradict.
-  The caller says where he looks, `opts.facing`, `FACE_ENEMY` (the sight on `opts.enemy`) or `FACE_PATH` (the sight on his path); the primitive decides none.
+  The caller says where he looks, `opts.facing`, `FACE_ENEMY` (the sight on `opts.enemy`) or `FACE_PATH` (the sight on his path); the primitive only applies it.
   Facing an enemy he does not see but remembers, he faces the remembered spot: an object sight aims at the enemy's true position through a wall (`sight_action.cpp`), and a locked state manager never turns him toward a `look_position`,
   so `set_combat` passes `look_position` and sets the direction sight itself, as `state_mgr_direction.turn` does, and the direction check then passes the fire order. An enemy he never perceived keeps the object sight.
   A missing facing, and a FIRE or SNIPE intent facing the path, are unsupported combos that return false, since a fire state facing the path fires along the run line.
@@ -630,7 +630,7 @@ The seams (`xsound.SEAM.*`), each `fn(...) -> nil | { volume_mult }`:
 
 - `BED` - System A per-weather background bed (CGamePersistent::WeathersUpdate). fn(section, file, pos), 0 vetoes the play, the channel still reschedules on its own period
 - `MUSIC` - level music track (SMusicTrack::Play). fn(file), volume-only (0 silences the track)
-- `SCRIPT_SOUND` - every sound_object play (CScriptSound). fn(file, pos, obj), pos/obj nil where the call site has none
+- `SCRIPT_SOUND` - every sound_object play (CScriptSound). fn(file, pos, obj), pos/obj nil where the call site lacks them
 - `EFFECT` - the weather-effect recording (WeathersUpdate effect block). fn(file, pos), the particle burst and wind blast play regardless
 - `THUNDER` - the lightning-strike clap (CEffect_Thunderbolt). fn(file, distance)
 - `RAIN` - the looped rain ambient (CEffect_Rain). fn(file), sampled at rain onset, so a veto reaches the next rain, never the rain already falling
@@ -656,7 +656,7 @@ Use game time for gameplay-facing timers (decay windows, cooldowns) so they resp
 - `create_ttl_table(opts)` - TTL table with auto-expiry
   - `default_ttl` -> expiry seconds, `clock` -> clock function (default os.clock)
   - `:set(key, value, ttl, now)`, `:get(key, now)`, `:has(key, now)`, `:remove(key)` - false round-trips through :get (negative-cache convention, same as fifo_cache)
-  - `:get` and `:has` answer missing for a row past its expiry, before the sweep removes it. They read the clock only on a hit on an expiring row and never delete.
+  - `:get` and `:has` answer missing for a row past its expiry, before the sweep removes it. They read the clock only on a hit on an expiring row and leave the removal to the sweep.
     On a game-clock table a read passes `now`, or never runs in load_state or on_game_start, where the game clock is not ready.
   - `:get_remaining_ttl(key, now)` - calls clock function for accurate expiry
   - `:set_ttl(key, ttl, now)` - moves a live row's expiry in place and builds nothing; false for a missing or lapsed row
@@ -816,7 +816,7 @@ Wine accepts the mode and connects without a proxy. Its declarations carry `xnet
 
 ### xcui.script - Game UI
 
-Primitives for X-Ray's game UI, the CUI window family, never ImGui. They build any window from its layout and know nothing of the window they build.
+Primitives for X-Ray's game UI, the CUI window family, and ImGui stays out. They build any window from its layout and know nothing of the window they build.
 X-Ray lays every window out on a 1024x768 grid and stretches it to the screen, so a box looks a third wider on 16:9 (xray/xrGame/ui_base.cpp:114).
 
 - `build(xml, wnd, spec)` - Every control a layout lists, built in spec order, which is the draw order, and returned by layout name.
@@ -828,7 +828,7 @@ X-Ray lays every window out on a 1024x768 grid and stretches it to the screen, s
 - `get_list_place(list)` / `set_list_place(list, place)` - A list's selected row and scroll position, read on close and put back once the rows are in
 - `is_close_key(is_taken, dik, action)` - An Esc press nothing in the window took
 
-A box gets its true shape on a wide screen from the layout's `_16` and `_21` copies, which X-Ray loads by screen shape (xray/xrGame/ui_base.cpp:298-330), never from Lua.
+A box gets its true shape on a wide screen from the layout's `_16` and `_21` copies, which X-Ray itself loads by screen shape (xray/xrGame/ui_base.cpp:298-330).
 A list box is never resized after it is built, because its scrollbar is placed once, at the width it had then (xray/xrGame/ui/UIScrollView.cpp:84-90).
 
 Any mod's window can draw the icons xlibs carries. `textures/ui/xlibs_icons.dds` holds Tabler Icons (MIT), each 30 px, white on clear.
