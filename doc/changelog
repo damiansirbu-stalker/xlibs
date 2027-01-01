@@ -42,6 +42,7 @@
   xlog
     - Changed error lines to carry the call stack of the mod that logged them.
     - Changed mod logs to start over from one marker line once they pass 100 MB.
+    - Changed a repeated error line to write its running count at the 1st, 2nd, 4th and every doubling repeat, so a crash during the run leaves the count in the log.
 
   xstash
     - Changed stash collection to clear a rare stash's map marker too, as the game does when the player empties a stash.

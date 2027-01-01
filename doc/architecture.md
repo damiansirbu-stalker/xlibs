@@ -75,7 +75,7 @@ log.error("Error")  -- includes stack trace
 ```
 
 - `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
-- Repeated identical lines fold into one `ROW(n times)` line, added to the buffer at the next distinct line and written at the next flush of the file (a flush-level line, a full buffer, the 60 s timer, save, actor destroy, level change); the first line of a run as severe as the flush level or more, ERROR by default, flushes at once, and its identical repeats wait for the next flush.
+- Repeated identical lines fold into one `ROW(n times)` line, added to the buffer at the next distinct line and written at the next flush of the file (a flush-level line, a full buffer, the 60 s timer, save, actor destroy, level change); the first line of a run as severe as the flush level or more, ERROR by default, flushes at once, and its repeats write their running count at the 1st, 2nd, 4th and every power-of-two repeat, so a crash mid-run leaves at least half the count on disk.
 - `flush_all()` - Force write all buffers
 - `get_session_id()` - Current session identifier
 - `get_levels()` - Available log level names

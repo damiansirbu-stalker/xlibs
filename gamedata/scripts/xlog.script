@@ -80,6 +80,12 @@ local function get_stack_trace(max_frames)
     return #lines > 0 and table.concat(lines, "\n") or nil
 end
 
+-- True for 1, 2, 4, 8 and every higher power of two.
+local function _is_doubling_count(n)
+    while n > 1 and n % 2 == 0 do n = n / 2 end
+    return n == 1
+end
+
 local function _check_deadband(self, msg, lvl)
     if msg == self._last_msg and lvl == self._last_lvl then
         self._repeat_count = self._repeat_count + 1
@@ -232,9 +238,14 @@ function Logger:check_rotation()
     end
 end
 
---- @novalidate(security.fs_access, reason:"xlog is the logging primitive; its own buffered log write is the sanctioned fs exception")
 function Logger:flush_buffer()
     self:_flush_repeat()
+    self:_write_buffer()
+end
+
+-- Append the buffered lines to the file and empty the buffer; a running repeat count stays counting.
+--- @novalidate(security.fs_access, reason:"xlog is the logging primitive; its own buffered log write is the sanctioned fs exception")
+function Logger:_write_buffer()
     if #self.buffer == 0 then return end
 
     local path = self:get_outfile()
@@ -255,15 +266,18 @@ function Logger:flush_buffer()
     self.buffer = {}
 end
 
-function Logger:_flush_repeat()
-    if self._repeat_count == 0 then return end
+-- Buffer the ROW(n times) line for the repeats counted so far.
+function Logger:_add_repeat_line()
     local timestamp = os.date("%Y-%m-%d %H:%M:%S")
     local level_str = LEVEL_NAMES[self._last_lvl] or "???"
-    local module_str = self.name:upper()
-    local session_str = _get_session_id()
     local line = string.format("[%s][%s][%s][%s] ROW(%d times)",
-        timestamp, session_str, level_str, module_str, self._repeat_count)
+        timestamp, _get_session_id(), level_str, self.name:upper(), self._repeat_count)
     self.buffer[#self.buffer + 1] = line
+end
+
+function Logger:_flush_repeat()
+    if self._repeat_count == 0 then return end
+    self:_add_repeat_line()
     self._repeat_count = 0
 end
 
@@ -272,7 +286,13 @@ function Logger:write(lvl, fmt, ...)
 
     local msg = _format_msg(fmt, ...)
 
-    if _check_deadband(self, msg, lvl) then return end
+    if _check_deadband(self, msg, lvl) then
+        if lvl <= self.flush_on_level and _is_doubling_count(self._repeat_count) then
+            self:_add_repeat_line()
+            self:_write_buffer()
+        end
+        return
+    end
 
     local timestamp = os.date("%Y-%m-%d %H:%M:%S")
     local level_str = LEVEL_NAMES[lvl] or "???"
