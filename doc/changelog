@@ -24,6 +24,7 @@
   xsmart
     - Changed get_npc_roles and every function that reads it, get_faction_count too, to keep an answer only when the caller passes cache_duration in seconds.
       Without it they read the game as it is, so a stalker who takes a trader job counts as a trader at once.
+    - Removed remove_npc_role, which no mod called. A stored role answer is dropped when its id comes back as another NPC, and a level change or a load empties the store.
     - Added is_hub. It says whether a trader, medic or mechanic works at a smart.
     - Added is_outpost. It says whether people live at a smart that is not a hub: Anomaly tags it a base, or it has an emission shelter and is not a mutant den.
     - Changed is_base to mean a hub or an outpost. It still answers true for every smart Anomaly tags a base and now also for the hubs and sheltered camps the tag misses, so a mod that keeps its spawns or reactions away from bases covers more places.

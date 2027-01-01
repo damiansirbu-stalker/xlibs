@@ -15,7 +15,7 @@ local STALKER_FACTIONS = {
 local _section_faction_cache = {}
 local _npc_max_cache = {}
 local _npc_range_cache = {}
--- Per-NPC role store { sec, roles, at }, read only by a caller that passes cache_duration; the section guards a recycled id, at is os.clock.
+-- Per-NPC role store { sec, roles, at } for callers passing cache_duration; the section guards a recycled id, and a level change or load empties it.
 local _npc_role = {}
 local ANOMALY_RADIUS_SQR = 2500
 -- The kinds has_creatures tells apart, each the opts key a caller sets.
@@ -388,14 +388,6 @@ function clear_npc_job(smart, npc_id)
     return true
 end
 
---- Forget one npc's cached roles. Called on release so the cache follows live npcs, not every npc the session has seen.
---- @safety SAFE - plain table delete
---- @cost O(1) | 0 luabind
---- @param npc_id number
-function remove_npc_role(npc_id)
-    _npc_role[npc_id] = nil
-end
-
 --- Get the SET of roles for an online NPC; multi-role NPCs return multiple keys true.
 --- With cache_duration it reuses a stored answer younger than that many real seconds; a detection refreshes the store unless read before the logic binds.
 --- @safety SAFE - nil-guarded; all engine reads are standard game_object methods
@@ -409,7 +401,11 @@ function get_npc_roles(npc, cache_duration)
     local id = npc:id()
     local sec = npc:section()
     local entry = _npc_role[id]
-    if cache_duration and entry ~= nil and entry.sec == sec and os_clock() - entry.at < cache_duration then return entry.roles end
+    if entry ~= nil and entry.sec ~= sec then
+        _npc_role[id] = nil
+        entry = nil
+    end
+    if cache_duration and entry ~= nil and os_clock() - entry.at < cache_duration then return entry.roles end
     local roles = _get_role(npc, sec)
     if next(roles) ~= nil or (db.storage[id] and db.storage[id].section_logic) then
         _npc_role[id] = { sec = sec, roles = roles, at = os_clock() }
