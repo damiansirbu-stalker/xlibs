@@ -800,7 +800,7 @@ The single sanctioned filesystem home. Consumers call xfs for file io, so the fs
 
 xnet sends HTTP(S) requests from Lua through the OS `winhttp.dll` over LuaJIT ffi, inside the game process, and xlibs ships no binary for it.
 The earlier xnet shipped `xnet.exe`, which antivirus flagged, and `7598686` removed it.
-On 2026-11-24 the owner ruled Lua over the OS `winhttp.dll` allowed, and ruled out a shipped exe or dll and an HTTP client in the engine.
+Lua over the OS `winhttp.dll` is allowed, and a shipped exe or dll and an HTTP client in the engine are not.
 Windows and Wine/Proton both carry `winhttp.dll`. xnet loads it from the system folder Windows reports and never by bare name, because a bare name searches the game's bin folder first.
 A request blocks the game thread until the reply. `timeout_ms`, 10 s by default, caps each step: resolve, connect, send, receive, the response headers and every read.
 WinHTTP waits 90 s for the response headers unless told otherwise, and xnet sets that wait to the step cap as well.
@@ -889,7 +889,7 @@ Each mod keeps its state in a separate file on the appdata root, `<name>_update.
 A reply with no status code marks the launch offline and skips the rest of its automatic checks. A check that skips the launch marks and succeeds clears the mark.
 403 or 429 reads as GitHub's limit, 404 or a tag that is not x.y.z as no release, and any other failure as GitHub unavailable.
 The update line under the compatibility line at the foot of the mod's MCM page shows the stored check.
-The gates no longer post the PDA message. `show_update_news` and its `notified` mark stay on Damian's order of 2026-12-20, marked above the function, while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load, and go once those three are released again.
+The gates no longer post the PDA message. `show_update_news` and its `notified` mark stay, marked above the function, while the released AlifePlus 1.8.10, AlifeBalance 1.1.5 and AlifeGuard 1.4.0 call it at load, and go once those three are released again.
 The gate writes its lines through the mod's own logger, named like the mod, one tick after the first frame, once the mod has applied its MCM log level. The checks' traces are DEBUG lines.
 Each gate whose check is on also runs the check for xlibs, whose launch mark lets only the first gate ask.
 xlibs itself registers no callback, as the xlibs Rules require, and its day mark keeps the PDA message to one.
