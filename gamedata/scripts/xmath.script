@@ -1,6 +1,6 @@
 --- xmath: Math utilities (random selection, sampling, flat geometry)
 
-local math_random, math_min, type = math.random, math.min, type
+local math_random, type = math.random, type
 
 --- Squared flat (XZ) distance between two position vectors - the ground-plane displacement read.
 --- Squared so a radius compare needs no sqrt; flat so a height difference (stairs, a ledge) does not read as movement.
@@ -79,17 +79,4 @@ function shuffle_back(t, n)
     return t
 end
 
---- Select a uniformly random NUMBER of elements from an array: k = random(1, min(n, #t)), 0 when n is below 1, the random-sized take being the contract.
---- For an exact-count take, use shuffle_partial directly and slice.
---- @safety SAFE - pure Lua, mutates input table
---- @cost O(n) | 0 luabind (pure Lua loop + math.random per step)
---- @param t table Source array
---- @param n number Max elements to sample; below 1 takes none
---- @return table Same array (first k elements are the sample), number k
-function select_n(t, n)
-    if #t == 0 or n < 1 then return t, 0 end
-    local available = math_min(#t, n)
-    shuffle_partial(t, available)
-    return t, math_random(1, available)
-end
 

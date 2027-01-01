@@ -137,7 +137,7 @@ xsquad.acquire_squad(squad, smart, true)
 xsquad.release_squad(squad)
 ```
 
-- `find_squad(pos, opts)`, `find_squads(pos, opts)` - Find matching squads; find_squads and has_squad take `opts.match`, a per-squad test run after the distance gate and, in find_squads, before the random sample
+- `find_squad(pos, opts)`, `find_squads(pos, opts)` - Find matching squads; find_squads and has_squad take `opts.match`, a per-squad test run after the distance gate and, in find_squads, before it draws up to max_count of the matches at random
 - `acquire_squad(squad, smart, rush)` - Take scripted control, direct to smart terrain
 - `target_actor(squad, rush)` - Script squad to chase actor (engine-native pursuit)
 - `release_squad(squad)` - Release from scripted control, return to simulation
@@ -712,9 +712,9 @@ It runs O(step) per frame and ends within ceil(n/step) frames.
 
 ### xmath.script - RNG
 
-- `sample(tbl)` - Random element
-- `sample_n(tbl, n)` - Random-COUNT sample: k = random(1, min(n, #t)) elements (deliberate dispatch variability, slice partial_shuffle for an exact take)
-- `partial_shuffle(tbl, count)` - Shuffle first N elements
+- `select(tbl)` - Random element
+- `shuffle_partial(tbl, count)` - Shuffle the first N elements; slice them for a random exact-count take
+- `shuffle_back(tbl, count)` - The same shuffle drawn backward
 
 ### xmcm.script - MCM Config
 
