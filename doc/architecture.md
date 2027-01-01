@@ -331,6 +331,7 @@ xinventory.iterate_surplus(npc, opts, {
     on_surplus = function(item, cat, sec, unit) xinventory.release_item(item) end,
 })
 local surplus = xinventory.build_surplus_map(counts, rules)  -- pure { [cat] = surplus }
+local by_sec, order, total = xinventory.collect_section_counts(npc)  -- per-section counts for a mod's own dump line
 ```
 
 It centralizes every engine inventory helper.
@@ -563,6 +564,7 @@ Spawn helpers extracted to `xsmart_spawn.script`:
 - set / clear shared / exclusive spawn
 - set_shared_section for injecting an explicit squad_descr section, bypassing the identity->pool lookup
 - set_exclusive_section for a faction-tagged explicit section that passes the exclusive gate under an owner
+- get_tiered_squads / set_exclusive_tiered for a faction pool cut by the caller's section count per danger tier, the full pool without one
 - reset_spawns, repopulate
 
 ### xstash.script - Stash Operations

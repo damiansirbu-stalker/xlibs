@@ -89,6 +89,11 @@
       The crash is in X-Ray. It can keep pointing at the removed gun and read it on the next weapon check.
       The modded exes from 2026.12.19 carry X-Ray's fix, and older stable ones, 2026.11.27 included, can crash.
     - Fixed get_equipped_ids writing an error to the log when given the player. It reads the held item and chosen gun of NPC stalkers only.
+    - Changed log_inventory to collect_section_counts. It returns the counts per section, their first-seen order and the total, and writes nothing, so the calling mod writes its own line.
+
+  xsmart_spawn
+    - Changed get_tiered_squads and set_exclusive_tiered to take the squad count per danger tier from the caller. Without it they return the full pool.
+      set_exclusive_tiered takes spawn_num and the ceiling in an opts table.
 
   xcombat
     - Changed set_combat to take where the stalker looks from its caller, FACE_ENEMY or FACE_PATH in opts.facing, which it now requires. It used to aim every weapon-up order at the enemy.
