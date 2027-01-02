@@ -22,6 +22,8 @@
     - Added icons for any mod's windows: Tabler line icons, white so a window tints them, each named xlibs_icon_ and the icon's name.
 
   xsmart
+    - Fixed get_section_range reading 0 for a squad section with random members and no npc_in_squad. It now reads 1 to 2, the count vanilla spawns, so AlifeBalance sizes and refills those squads.
+    - Removed get_section_max, which no mod called. get_section_range reads the same field.
     - Changed get_npc_roles and every function that reads it, get_faction_count too, to keep an answer only when the caller passes cache_duration in seconds.
       Without it they read the game as it is, so a stalker who takes a trader job counts as a trader at once.
     - Removed remove_npc_role, which no mod called. A stored role answer is dropped when its id comes back as another NPC, and a level change or a load empties the store.
@@ -90,6 +92,7 @@
     - Fixed load_meta raising on a row whose key is not a string. It skips that row.
 
   xinventory
+    - Fixed get_item_name showing the raw string key for an item whose name has no translation. It now falls back to the section id, as documented.
     - Fixed get_category_sections listing quest and animation items, such as the invisible item GAMMA's food animations use. A stalker no longer buys one in a trade.
     - Fixed a crash when a mod removed the gun a stalker had chosen as his best weapon while it was still in his bag.
       get_equipped_ids now counts his held item and chosen gun as equipped, and AlifeGuard and other mods leave both alone.

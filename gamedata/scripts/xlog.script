@@ -187,6 +187,7 @@ function Logger.new(name, cfg)
     self._last_msg = nil
     self._last_lvl = nil
     self._repeat_count = 0
+    self._written_count = 0
 
     if not cfg then return self end
     if cfg.level then
@@ -273,12 +274,14 @@ function Logger:_add_repeat_line()
     local line = string.format("[%s][%s][%s][%s] ROW(%d times)",
         timestamp, _get_session_id(), level_str, self.name:upper(), self._repeat_count)
     self.buffer[#self.buffer + 1] = line
+    self._written_count = self._repeat_count
 end
 
 function Logger:_flush_repeat()
     if self._repeat_count == 0 then return end
-    self:_add_repeat_line()
+    if self._repeat_count ~= self._written_count then self:_add_repeat_line() end
     self._repeat_count = 0
+    self._written_count = 0
 end
 
 function Logger:write(lvl, fmt, ...)

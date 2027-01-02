@@ -620,7 +620,7 @@ end
 --- Falls back to the section id on any miss, so the return is always a usable display string.
 --- @safety SAFE - nil-guarded sec; returns the section id on any miss
 --- @cost O(1) | 1 r_string_ex + 1 translate
---- @src xray/xrServerEntities/script_ini_file.cpp r_string_ex; anomaly inv_name -> game.translate_string convention
+--- @src xray/xrGame/string_table.cpp CStringTable::translate (returns the key on a miss), anomaly/_g.script r_string_ex
 --- @param sec string Item section name
 --- @return string Display name, or the section id on miss
 function get_item_name(sec)
@@ -628,7 +628,7 @@ function get_item_name(sec)
     local key = ini_sys:r_string_ex(sec, "inv_name")
     if key and key ~= "" then
         local name = game.translate_string(key)
-        if name and name ~= "" then return name end
+        if name and name ~= "" and name ~= key then return name end
     end
     return sec
 end
