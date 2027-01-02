@@ -1,10 +1,12 @@
 --- xslice: time-sliced array iteration that spreads O(n) work across n/step frames, one AddUniqueCall driving all queues
 
-local pairs, next, ipairs = pairs, next, ipairs
+local pairs, next = pairs, next
 local AddUniqueCall = AddUniqueCall
 
 local _queues = {}
 local _running = false
+-- The queues that finished this frame, reused across frames so a running frame builds no table.
+local _done_names, _done_queues = {}, {}
 
 -- Visit the next step items of a queue once each, and return true when the queue finished this frame.
 -- @cost O(step) per call | 0 luabind (pure Lua loop)
@@ -19,6 +21,7 @@ local function _run_queue_step(queue)
 
     for j = i, limit do
         if func(items[j], j) == false then return true end
+        if queue.is_stopped then return false end
     end
 
     if limit < len then
@@ -29,19 +32,24 @@ local function _run_queue_step(queue)
 end
 
 -- Drive all active queues, deferring on_done to after iteration for pairs() safety.
+-- A queue that was stopped or restarted before its turn in the deferred pass is no longer the one registered, so it is skipped.
 -- @cost O(step * queues) per frame | 0 luabind (pure Lua dispatch)
 local function _update()
-    local done = {}
-
+    local count = 0
     for name, queue in pairs(_queues) do
-        if _run_queue_step(queue) then
-            done[#done + 1] = { name = name, on_done = queue.on_done }
+        if not queue.is_stopped and _run_queue_step(queue) then
+            count = count + 1
+            _done_names[count], _done_queues[count] = name, queue
         end
     end
 
-    for _, entry in ipairs(done) do
-        _queues[entry.name] = nil
-        if entry.on_done then entry.on_done() end
+    for k = 1, count do
+        local name, queue = _done_names[k], _done_queues[k]
+        _done_names[k], _done_queues[k] = nil, nil
+        if _queues[name] == queue then
+            _queues[name] = nil
+            if queue.on_done then queue.on_done() end
+        end
     end
 
     if not next(_queues) then
@@ -83,8 +91,8 @@ function start(name, items, opts)
     return true
 end
 
---- Cancel a running queue, firing on_done unless silent.
---- Nils the queue entry, and a pending _update iteration skips the removed key.
+--- Cancel a running queue, firing on_done unless silent, and never a second time.
+--- A queue stopped from inside its own func ends its step at once.
 --- @safety SAFE - pure Lua table nil assignment
 --- @cost O(1) | 0 luabind (pure Lua hash assign)
 --- @param name string Queue name
@@ -93,6 +101,7 @@ function stop_queue(name, silent)
     local queue = _queues[name]
     if not queue then return end
     _queues[name] = nil
+    queue.is_stopped = true
     if silent then return end
     if queue.on_done then queue.on_done() end
 end

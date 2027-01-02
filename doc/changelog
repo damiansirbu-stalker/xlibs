@@ -64,6 +64,7 @@
     - Changed get_count to count every entry of a table keyed by ids.
 
   xslice
+    - Fixed a queue's end running twice, or running for a queue already stopped or restarted. A queue stopped inside its own step ends that step at once, and a running frame builds no table.
     - Changed xslice to visit each item once. Every queue now ends, at the latest after its last item.
 
   xcompat
