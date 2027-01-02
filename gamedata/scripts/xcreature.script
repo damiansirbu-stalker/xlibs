@@ -60,7 +60,7 @@ local _clsid_to_species = {
     [clsid.poltergeist_s] = "poltergeist", [clsid.poltergeist] = "poltergeist",
     [clsid.rat_s] = "rat", [clsid.rat] = "rat",
 }
--- Modded-exe species (karlik, psysucker, lurker), guarded since they are absent in vanilla monolith.
+-- Species an exe may define (karlik, psysucker, lurker), none of them in xray-monolith; each is guarded by its clsid.
 if clsid.karlik_s then _clsid_to_species[clsid.karlik_s] = "karlik" end
 if clsid.karlik then _clsid_to_species[clsid.karlik] = "karlik" end
 if clsid.psysucker_s then _clsid_to_species[clsid.psysucker_s] = "psysucker" end
@@ -320,7 +320,7 @@ end
 
 --- Get the faction community from an entity: get_squad_community for squads, alife_character_community for NPCs.
 --- The squad path is tried first because a squad server object carries the authoritative community; a lone NPC falls through to its character community.
---- @safety SAFE - returns nil for invalid entities
+--- @safety SAFE - returns nil for a nil or unknown id; any other non-stalker entity reads "monster" (alife_character_community)
 --- @cost O(log n) | 2-3 luabind: alife_object medium + get_squad_community heavy (shared_str return) OR alife_character_community heavy (community shared_str)
 --- @src anomaly/_g.script(2273), anomaly/_g.script(2437)
 --- @param input number|userdata|table Entity ID or object
@@ -458,8 +458,8 @@ function give_money(obj, amount)
 end
 
 --- Transfer rubles from one inventory owner to another (debit sender, credit recipient).
---- Pre-checks the balance to defend against the engine u32 underflow (TransferMoney's `u32 - int < 0` guard is dead).
---- @safety SAFE - pre-checks balance to defend against engine u32 underflow bug
+--- X-Ray's TransferMoney also takes the amount from the recipient, since its u32 balance difference wraps to -money; the recipient gains nothing.
+--- @safety SAFE - pre-checks the balance; X-Ray refuses an overdraft and stops a balance at 0
 --- @cost O(1) | 2 luabind medium (Money on sender + TransferMoney: 2x set_money + 2x GE_MONEY persistence event)
 --- @src xray/xrGame/script_game_object_inventory_owner.cpp(681-701), xray/xrGame/InventoryOwner.cpp(635-650)
 --- @param from game_object Sender (debit)

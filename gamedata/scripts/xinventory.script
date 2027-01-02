@@ -1128,7 +1128,7 @@ function build_surplus_map(counts, rules)
     return surplus
 end
 
---- True when a before_move event is the actor taking an item OUT of a dead body (a deposit reads iActorBag and is false).
+--- True when a before_move event is the actor taking an item OUT of a loot target: a body, a stash box or a companion (a deposit reads iActorBag).
 --- Every take path funnels through Cond_Move, so a before_move handler that vetoes here with disable_move blocks them all.
 --- @safety SAFE - pure enum compare, no luabind
 --- @cost O(1) | 0 luabind

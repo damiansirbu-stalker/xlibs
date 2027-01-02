@@ -98,7 +98,7 @@ end
 
 -- Per-NPC role detection returning the SET of all roles the NPC fulfills; all four signals contribute additively, no early returns.
 -- The level_spot map-icon hint is deliberately NOT a signal: quest scripts set it on non-traders, causing false positives.
--- @cost O(1) | 1 community + 1 clsid + _get_section_roles + _get_trade_role, cached per NPC id after first call
+-- @cost O(1) | 1 community + 1 clsid + _get_section_roles + _get_trade_role; get_npc_roles stores the answer when its caller asks
 local function _get_role(npc, sec)
     local roles = _get_section_roles(sec)
     if character_community(npc) == xconst.COMMUNITY.TRADER then roles.trader = true end
@@ -183,8 +183,6 @@ local function _can_accept_any(smart, fset)
     return false
 end
 
--- Per-smart predicate for find_first_smart; cheapest filters first.
--- @cost O(1) | 0-1 luabind (xlevel.get_level_id cached after first lookup; filter caller-provided)
 -- The faction test the finders run: any of a set, the one faction, or none without factions.
 -- @cost O(1) | 0 luabind
 local function _get_factions_check(factions)
@@ -203,6 +201,8 @@ local function _has_binder_within(binders, pos, r2)
     return false
 end
 
+-- Per-smart predicate for find_first_smart; cheapest filters first.
+-- @cost O(1) | 0-1 luabind (xlevel.get_level_id cached after first lookup; filter caller-provided)
 local function _is_smart_match(smart, exclude_id, factions, factions_check, level_id, filter)
     if not smart or _live[smart.id] then return false end
     if exclude_id and smart.id == exclude_id then return false end
@@ -744,7 +744,7 @@ end
 --- @safety SAFE - returns nil when section missing or has no faction field
 --- @cost O(1) | 0 luabind cached, 1 luabind medium on miss (session-lifetime per-section cache)
 --- @src anomaly/configs/misc/squad_descr/squad_descr_default_mutants.ltx, anomaly/configs/misc/squad_descr/squad_descr_default_stalkers.ltx
---- @src anomaly/sim_board.script(139)
+--- @src anomaly/sim_board.script create_squad (the faction field read)
 --- @param section string Squad section name (e.g. "simulation_dog", "bandit_sim_squad_novice")
 --- @return string|nil Faction the squad will have (e.g. "monster_predatory_day", "bandit"), or nil
 function get_section_faction(section)
@@ -844,7 +844,7 @@ end
 
 --- Iterate squads physically stationed at a smart (xsquad.is_stationed), skipping in-transit; walks the whole roster, an optional cap counting yields.
 --- Closure-based and re-entrant; cross-level safe since SIMBOARD persists offline and across levels.
---- @safety SAFE - nil-guarded, single-pass snapshot of SIMBOARD roster at call time
+--- @safety SAFE - nil-guarded; walks the live SIMBOARD roster, so the caller adds no squad to this smart while it iterates
 --- @cost O(roster) | per roster entry: 1 medium (alife_object) + 0 luabind (is_stationed field reads)
 --- @src anomaly/sim_board.script(96,258), anomaly/sim_squad_scripted.script(295-323)
 --- @param smart_id number Smart terrain server entity ID
@@ -1005,7 +1005,7 @@ end
 --- Find the nearest smart terrain matching the criteria in opts, iterating opts.source or SIMBOARD.smarts_by_names.
 --- Cheapest filters first (exclude_id, factions, level_id), distance_to_sqr last.
 --- @scope global - iterates the supplied pool (SIMBOARD.smarts_by_names across all levels when opts.source is nil); per-candidate scope follows the filter
---- @safety SAFE - nil-guarded; xlevel.get_level_id uses pcall internally
+--- @safety SAFE - nil-guarded; xlevel.get_level_id memoizes per game vertex
 --- @cost O(n) smarts in pool | per non-filtered smart: 1 luabind trivial (distance_to_sqr); cheaper filters (exclude_id, factions, level_id) gate first
 --- @src anomaly/sim_board.script(96), anomaly/simulation_objects.script(117)
 --- @param pos vector Position to search from
@@ -1042,7 +1042,7 @@ end
 --- Find the first smart matching the criteria in opts - the distance-free variant of find_smart, for when the caller has no comparable position.
 --- Iterates in pool hash order (deterministic per session, no spatial preference); use find_smart when a position is available.
 --- @scope global - iterates the supplied pool. When opts.source is nil, walks SIMBOARD.smarts_by_names across all levels.
---- @safety SAFE - nil-guarded; xlevel.get_level_id uses pcall internally
+--- @safety SAFE - nil-guarded; xlevel.get_level_id memoizes per game vertex
 --- @cost O(n) smarts in pool, worst case (early exit on first match) | 0 luabind on filter-less hit
 --- @src anomaly/sim_board.script(96)
 --- @param opts table { level_id, factions, exclude_id, filter, source (a { [k] = smart } pool replacing SIMBOARD.smarts_by_names) }

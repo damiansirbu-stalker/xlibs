@@ -487,7 +487,7 @@ function register_ambient_listener(seam, fn)
     return _register_listener(seam, fn)
 end
 
---- Remove a listener from a seam's registry. Clears the _G seam when the last one leaves.
+--- Remove a listener from a seam's registry, and unregister the seam's callback when the last one leaves.
 --- @safety SAFE  @cost O(n_listeners) | 0 luabind
 --- @param seam string An xsound.SEAM value
 --- @param fn function

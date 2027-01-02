@@ -142,7 +142,7 @@ function find_ray_hit(pos, dir, range, flags)
     return dist, _has_normal and ray:get_normal() or nil, ray:get_object()
 end
 
---- True while a surge (emission) is underway. Wraps the vanilla xr_conditions.surge_started gate so callers avoid the raw module reference.
+--- True while a surge (emission) or a psi storm is underway: the vanilla xr_conditions.surge_started gate, which checks both managers.
 --- level.present() guards the call so it reads false in the main menu or mid-transition instead of touching a NULL level singleton.
 --- @safety SAFE - level.present() guards; xr_conditions.surge_started is the vanilla check
 --- @cost O(1) | 1 luabind trivial (level.present); surge_started is pure Lua module reads (xr_conditions.script:1792)
@@ -155,7 +155,7 @@ end
 
 --- Get the level_id from a server entity; the vertex-to-level mapping is immutable, cached after the first lookup per gvid.
 --- Memoized in _vertex_level because the game graph never remaps a vertex within a session, so repeat reads skip the bridge.
---- @safety SAFE - nil guard on se_obj + game_graph (pcall cached in module-level gg)
+--- @safety SAFE - nil guard on se_obj + game_graph (memoized in module-level gg)
 --- @cost O(1) | 0 luabind cached, 3 luabind trivial on miss (m_game_vertex_id field read on userdata, vertex(): ptr+offset, level_id(): field read)
 --- @src xray/xrGame/game_graph_inline.h, xray/xrGame/game_graph_script.cpp
 --- @param se_obj table Server object with m_game_vertex_id
@@ -175,7 +175,7 @@ end
 
 --- Get the actor's current level_id, resolving the actor via alife():actor() then chaining game_graph for the level_id.
 --- Resolved live each call because the actor moves between levels; sim, actor, gvid, and graph are nil-guarded so a transition reads nil.
---- @safety SAFE - nil guards on sim, actor, gvid, game_graph (NULL singleton via get_game_graph pcall)
+--- @safety SAFE - nil guards on sim, actor, gvid, game_graph (memoized by get_game_graph)
 --- @cost O(1) | 4 luabind trivial (alife: ptr return, actor: ptr return, vertex: ptr+offset, level_id: field read)
 --- @src xray/xrGame/alife_simulator_script.cpp(35) alife, xray/xrGame/game_graph_inline.h
 --- @return number|nil Level ID (nil during transitions)
@@ -225,7 +225,7 @@ end
 --- Get the translated smart terrain display name, cascading smart_names -> Warfare st_<name>_name -> level name -> cleaned raw.
 --- Every return path passes through _get_stripped_name; returns nil on invalid input and the caller decides the fallback.
 --- @safety SAFE - nil-guarded on smart/name, returns nil on bad input
---- @cost O(1) | 0 luabind on cache hit, 2-5 luabind on miss (cascading: smart_names, st_<name>_name key, level fallback)
+--- @cost O(1) | 2-5 luabind per call, no cache (cascading: smart_names, st_<name>_name key, level fallback)
 --- @src anomaly/smart_terrain.script(1766-1787)
 --- @param smart userdata Smart terrain server object
 --- @return string|nil Translated name; falls back to level name, then cleaned raw section; nil when input is invalid

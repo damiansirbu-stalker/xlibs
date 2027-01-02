@@ -392,7 +392,7 @@ function is_companion(squad)
 end
 
 --- Check if a squad has engine/vanilla scripting fields set (scripted_target, then action_condlist, then random_targets).
---- Mod-specific fields (__lock, registered_with_warfare) are the AP ownership registry's concern, not checked here.
+--- The vanilla squad lock (__lock) and registered_with_warfare are not checked here.
 --- @safety SAFE - pure Lua field reads, nil-guarded, no luabind
 --- @cost O(1) | 0-3 luabind for the .scripted_target/.action_condlist/.random_targets field reads (userdata field reads, nil falls through)
 --- @src anomaly/sim_squad_scripted.script(37-39,55-69,105,336)

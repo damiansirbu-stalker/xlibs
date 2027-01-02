@@ -1400,7 +1400,7 @@ function xcombat.set_fire_queue_scale(npc, size_k, interval_k)
 end
 
 --- Per-entity additive passive health-restore velocity: 0 = vanilla, higher = faster idle regeneration; negative clamps to 0, it does NOT keep.
---- Reaches any CEntityAlive, monsters included (their health is absolute points, so the velocity is points per game-second); re-set on net spawn, floor no-op.
+--- Reaches any CEntityAlive, monsters included (health runs 0 to 1, so the velocity is a fraction per game-second); re-set on net spawn, floor no-op.
 --- @safety SAFE - nil-guarded, no-op below the bind
 --- @cost O(1) | 1 luabind trivial (field write) on the engine path, 0 on the floor
 --- @src xray/script_game_object3.cpp:206-214 (CEntityAlive cast), xray/EntityCondition.cpp:642 (UpdateHealth applies the boost)
@@ -1540,7 +1540,7 @@ end
 
 --- The engine fire-discipline gate: should this NPC pull the trigger on this enemy right now (PR #596, floor reproduces the engine gate order).
 --- The BLIND-fire gate only: check see() first and fire unconditionally on seen (the vanilla kill_enemy order); never per frame.
---- @safety SAFE - nil-guarded; enemy must be a remembered object (a best_enemy is), per get_unseen_ms
+--- @safety SAFE - nil-guarded; X-Ray judges the NPC's selected enemy, so pass best_enemy; enemy must be a remembered object, per get_unseen_ms
 --- @cost O(1) | engine: 1 luabind (internal frame cache) | fallback: ~15 luabind on the full path (positions + bone origin + ray + see + memory + weapon ini)
 --- @src PR themrdemonized/xray-monolith#596; xray/ai/stalker/ai_stalker_fire.cpp:894-930 (gate order), :65-68 (vanilla values)
 --- @src anomaly/xrs_debug_tools.script:1986 (ef_weapon_type read), sdk/ai/ai_add_cop_2.06/scripts/rx_combat.script:73,134 (see-gate precedent)

@@ -55,7 +55,7 @@ function read_list(src, sec, field)
 end
 
 --- Read a string field, or nil if the file/section/field is absent (caller applies its own default with `or`).
---- @safety SAFE - the `_ex` engine read never asserts on a missing section
+--- @safety SAFE - the Anomaly `_ex` read (_g.script, 3 bridge calls) never asserts on a missing section
 --- @cost 1-2 luabind
 --- @param src string|userdata An ltx path or handle
 --- @param sec string The section name
@@ -67,7 +67,7 @@ function read_str(src, sec, field)
 end
 
 --- Read a float field, or nil if absent (caller applies its own default with `or`).
---- @safety SAFE - the `_ex` engine read never asserts on a missing section
+--- @safety SAFE - the Anomaly `_ex` read (_g.script, 3 bridge calls) never asserts on a missing section
 --- @cost 1-2 luabind
 --- @param src string|userdata An ltx path or handle
 --- @param sec string The section name
@@ -79,7 +79,7 @@ function read_num(src, sec, field)
 end
 
 --- Read a boolean field, or nil if absent (caller applies its own default with `or`).
---- @safety SAFE - the `_ex` engine read never asserts on a missing section
+--- @safety SAFE - the Anomaly `_ex` read (_g.script, 3 bridge calls) never asserts on a missing section
 --- @cost 1-2 luabind
 --- @param src string|userdata An ltx path or handle
 --- @param sec string The section name
