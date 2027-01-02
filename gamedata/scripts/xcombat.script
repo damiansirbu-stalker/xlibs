@@ -1515,6 +1515,16 @@ function xcombat.can_kill_member(npc, enemy_pos)
     return xcombat.has_friendly_lane(npc, _get_fire_origin(npc), enemy_pos, FRIENDLY_LANE_THRESH_M)
 end
 
+--- X-Ray's blind-fire window in ms, how long after he last saw an enemy a stalker may still fire at him unseen.
+--- @safety SAFE - console reads, else the vanilla value
+--- @cost O(1) | 0 luabind on an exe without the cvars after the first probe, 2 get_console + 4 console reads with them
+--- @src xray/ai/stalker/ai_stalker_fire.cpp:65-68 (vanilla values), :934-958 (the gate, against the last sight)
+--- @return number milliseconds, ai_fire_make_sense_interval where the exe has it
+function xcombat.get_fire_unseen_ms()
+    local _, _, _, unseen_ms = _get_gate_values()
+    return unseen_ms
+end
+
 --- True when the weapon fires automatic: its ef_weapon_type is one of the automatic types the engine's blind fire allows.
 --- @safety SAFE - nil-guarded npc and weapon
 --- @cost O(1) | 2 luabind (best_weapon or the passed weapon + section) + 1 ini read

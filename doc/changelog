@@ -103,6 +103,7 @@
       set_exclusive_tiered takes spawn_num and the ceiling in an opts table.
 
   xcombat
+    - Added get_fire_unseen_ms, X-Ray's blind-fire window, how long after he last saw an enemy a stalker may still fire at him unseen.
     - Added is_automatic, which tells whether a stalker's best weapon fires automatic, the test fire_make_sense runs for blind fire.
     - Changed set_combat to take where the stalker looks from its caller, FACE_ENEMY or FACE_PATH in opts.facing, which it now requires. It used to aim every weapon-up order at the enemy.
       A fire order facing the path is refused, since it would shoot along the run line.

@@ -246,7 +246,8 @@ Consumers call unconditionally, and the engine geometry switches on by itself wh
 - `can_kill_member(npc, enemy_pos)` - Non-enemy in the fire lane, a repositioning hint, never a hold-fire gate (the engine's CObjectActionFire hold survives a combat-planner block).
   Floor: living squadmates only via has_friendly_lane
 - `is_under_fire(npc, enemy, tg, window_ms)` - Danger-memory read: has the enemy hit or shot at the NPC within the window
-- `is_automatic(npc)` - Whether his best weapon fires automatic, the weapon test of blind fire.
+- `is_automatic(npc, wpn)` - Whether the weapon, his best when none is given, fires automatic, the weapon test of blind fire.
+- `get_fire_unseen_ms()` - X-Ray's blind-fire window, `ai_fire_make_sense_interval` where the exe has it.
 - `fire_make_sense(npc, enemy)` - The engine fire-discipline gate.
   Floor: the engine gate order from floor primitives (height gap, capped clearance ray, see-now, 10s unseen window with an automatic weapon).
   Constants track the ai_fire_* cvars when the exe has them.
@@ -539,7 +540,7 @@ Jobs (smart.stalker_jobs):
 
 Section metadata (LTX squad_descr):
 - `get_section_faction(section)` - Faction (player_id) a squad section produces (cached per section)
-- `get_section_max(section)` - Upper bound of npc_in_squad LTX field (cached)
+- `get_section_range(section)` - A squad section's random member count, low and high (cached): npc_in_squad, or vanilla's 1 to 2 when only npc_random is set
 
 Diagnostic:
 - `format_smarts(level_id)` - Per-smart faction + service role inventory (filtered by level when given)
