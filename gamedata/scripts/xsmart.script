@@ -761,7 +761,7 @@ function get_section_faction(section)
 end
 
 --- Get both bounds of a squad section's random member count: "X, Y" returns (X, Y), a single "X" returns (X, X).
---- A section with npc_random but no npc_in_squad reads (1, 2), the draw vanilla makes; one with no npc_random spawns no random members and reads (0, 0).
+--- npc_in_squad reads as given; with npc_random and no npc_in_squad it reads (1, 2), the draw vanilla makes; with neither it reads (0, 0).
 --- @safety SAFE - returns 0, 0 for a nil or unparseable section
 --- @cost O(1) | 0 luabind cached, 1 luabind heavy on miss (ini_sys:r_string_ex: LTX section lookup + string alloc) + 1-2 pure-Lua regex matches
 --- @src anomaly/configs/misc/squad_descr/squad_descr_default_mutants.ltx, anomaly/configs/misc/squad_descr/squad_descr_default_stalkers.ltx
