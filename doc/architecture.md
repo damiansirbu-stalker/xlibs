@@ -1,6 +1,6 @@
 # xlibs Architecture
 
-Shared utility library for STALKER Anomaly Lua modding. It is pure Lua and uses only game globals.
+Shared utility library for STALKER Anomaly Lua modding. It is Lua over the game's globals, with LuaJIT ffi only in xfs and xnet for the Windows file and HTTP calls.
 
 ---
 
@@ -60,7 +60,7 @@ xlibs
 
 ### Note: Derived Events via xevent Hooks
 
-The derived event pattern uses `xevent.hook` to intercept game functions and emit synthetic callbacks.
+The derived event pattern uses `xevent.register_hook` to intercept game functions and emit synthetic callbacks.
 Any game function that lacks a callback can be hooked, the wrapper emitting via `SendScriptCallback`.
 xlibs ships the `xevent` primitive only. Consumers declare (`AddScriptCallback`) and fire their own events with it.
 
@@ -74,14 +74,14 @@ log.info("Message: %s", value)
 log.error("Error")  -- includes stack trace
 ```
 
-- `get_logger(name, cfg)` - Create logger (levels: DEBUG, INFO, WARN, ERROR). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
+- `get_logger(name, cfg)` - Create logger (levels: FATAL, ERROR, WARN, INFO, DEBUG, TRACE). A logger with no `cfg.outfile` writes to `script.log` in the logs folder
 - Repeated identical lines fold into one `ROW(n times)` line, added to the buffer at the next distinct line and written at the next flush of the file (a flush-level line, a full buffer, the 60 s timer, save, actor destroy, level change); the first line of a run as severe as the flush level or more, ERROR by default, flushes at once, and its repeats write their running count at the 1st, 2nd, 4th and every power-of-two repeat, so a crash mid-run leaves at least half the count on disk.
 - `flush_all()` - Force write all buffers
 - `get_session_id()` - Current session identifier
 - `get_levels()` - Available log level names
 - `init(bindings)` - Initialize logging subsystem
 - `start_flush_hook()` - Start the 60 s periodic flush and the flushes on save, level change and actor destroy. The shared `_init` gate calls it at `on_game_start`, and a second call returns at once
-- Logger methods: `write(lvl, fmt, ...)`, `set_level(lvl)`, `get_level()`, `get_level_name()`, `get_outfile()`, `check_rotation()`, `flush_buffer()`
+- Logger facade: `fatal`, `error`, `warn`, `info`, `debug`, `trace` (each `(fmt, ...)`), `flush()`, `set_level(lvl)`, `set_flush_level(lvl)`, `apply_options(getter, level_key, flush_key)`, `get_level()`, `get_level_name()`
 - Facade option setters: `set_flush_level(lvl)` sets the level at or under which every line flushes at once.
   `apply_options(getter, level_key, flush_key)` takes the level and the flush switch from a mod's options through the getter the mod passes, so xlog never reads MCM, and returns the level in force.
   A mod calls it from the option callbacks it registers itself.
@@ -170,7 +170,7 @@ xsquad.release_squad(squad)
 
 ```lua
 xcombat.set_combat(npc, { fire = xcombat.FIRE, posture = xcombat.CROUCH, movement = xcombat.STILL, facing = xcombat.FACE_ENEMY, enemy = enemy })
-xcombat.set_destination(npc, xcombat.find_cover(npc, enemy_pos))
+xcombat.set_destination(npc, xcombat.find_good_cover(npc, enemy_pos))
 if xcombat.fire_make_sense(npc, enemy) then ... end
 ```
 
@@ -364,7 +364,7 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 - `get_category_sections(category)` - reverse: category -> list of sections.
   Builders dispatch to hand-maintained sets (medical 5 + grenade), `_ITM[bucket]` reads, an `_ITM["eatable"]` kind filter (food / drink), or `_ITM` unions (crafting = tool + part + upgrade, attachment = sil + scope + gl).
   No `ini_sys:section_for_each` walks. Per-NPC categories (equipped, ammo_slot_*) and `weapon` return empty (weapon is per-item only).
-  Lazy per-category build, weak-keyed cache, addon-aware for Parse_ITM bucket sources. grenade addons need an entry in `_grenade_set`.
+  Lazy per-category build, session cache keyed by category, addon-aware for Parse_ITM bucket sources. grenade addons need an entry in `_grenade_set`.
 
 **Item accessors** (`game_object` item in):
 - `get_section(item)`, `get_condition(item)`, `get_cost(sec)` (vanilla `cost` field, nil if missing)
@@ -419,7 +419,7 @@ Lifecycle: `parse_list ammo_class`, `alife_create_item`, `alife_release_id`, `tr
 - `collect_policy_counts(npc, opts, rules, max_items)` - per-category count walker for an online NPC. Single iterate, ammo categories in rounds, others in items.
   Skips untouchable + equipped via `get_category`. Optional `max_items` caps the walk and is returned as a second value on truncation.
 - `iterate_surplus(npc, opts, ctx)` - surfaces items while `count > max`. `ctx = { rules, counts, on_surplus, max_items }`.
-  Optional `ctx.max_items` caps the walk (pass the value `classify` used so both walks cover the same first-N items).
+  Optional `ctx.max_items` caps the walk (pass the value `collect_policy_counts` used so both walks cover the same first-N items).
   Mutates `ctx.counts` in place. `ctx.on_surplus(item, cat, sec, unit)` owns the action (transfer, release, queue). Returning `true` from `on_surplus` stops iteration.
   Lands at exactly `max` for `unit = 1` categories. For ammo (`unit > 1`) the final count can fall short of `max` by up to `unit - 1` rounds when the boundary stack overshoots.
 - `build_surplus_map(counts, rules)` - pure. Derives `{ [category] = surplus_count }` from counts vs rules.
@@ -447,10 +447,10 @@ Consumer policy shapes:
 **Boundary rule**: xobject is generic game_object lookup, xinventory is anything that takes an item or talks about an NPC's items.
 
 **Policy values live in consumer mods**.
-xinventory owns the shape (`load_policy`), the predicates (`get_category` family), and the walker primitives (`classify`, `iterate_surplus`, `build_surplus_map`).
+xinventory owns the shape (`load_policy`), the predicates (`get_category` family), and the walker primitives (`collect_policy_counts`, `iterate_surplus`, `build_surplus_map`).
 Each consumer ships its own LTX file with its own numbers. The mechanics are shared.
 
-### xlevel.script - Level/Map and Time
+### xlevel.script - Level/Map
 
 ```lua
 local level_id = xlevel.get_level_id(se_obj)
@@ -568,7 +568,7 @@ Spawn helpers extracted to `xsmart_spawn.script`:
 - set_shared_section for injecting an explicit squad_descr section, bypassing the identity->pool lookup
 - set_exclusive_section for a faction-tagged explicit section that passes the exclusive gate under an owner
 - get_tiered_squads / set_exclusive_tiered for a faction pool cut by the caller's section count per danger tier, the full pool without one
-- reset_spawns, repopulate
+- reset_spawns, reset_population
 
 ### xstash.script - Stash Operations
 
@@ -582,14 +582,14 @@ Spawn helpers extracted to `xsmart_spawn.script`:
 
 ```lua
 xsound.play(path, { volume = 0.8, position = vec })
-local handle = xsound.acquire(xsound.SND.MONOLITH_HUM, { smoothing = 0.5 })
+local handle = xsound.create_sound(xsound.SND.MONOLITH_HUM, { smoothing = 0.5 })
 xsound.register_ambient_listener(xsound.SEAM.BED, function(section, file, pos) return { volume_mult = 0 } end)
 ```
 
 Sound wrap:
 - fire-and-forget one-shots (`play`, engine-owned emitter, GC-safe)
 - stoppable retained one-shots (`play_at`, `stop_shot`, `stop_shots`)
-- looping handles with volume lerp on a shared 100ms interval (`acquire`, `set_volume`, `release`, `is_active`, `inspect`)
+- looping handles with volume lerp on a shared 100ms interval (`create_sound`, `set_volume`, `release`, `is_active`, `get_snapshot`)
 - duration without playing (`length`)
 - the verified-safe path table `SND`
 - a per-sound metadata registry plus a delivered-loudness model (`load_meta`, `get_meta`, `compute_delivered_loudness`)
@@ -750,13 +750,13 @@ Runtime function hooking. Intercept any Lua function, emit callbacks from system
 ```lua
 -- consumer declares its event once (AddScriptCallback), then hooks a game function to fire it
 AddScriptCallback("my_synthetic_event")
-xevent.hook("xr_eat_medkit", "consume_medkit", function(orig, npc, medkit, kind)
+xevent.register_hook("xr_eat_medkit", "consume_medkit", function(orig, npc, medkit, kind)
     SendScriptCallback("my_synthetic_event", npc, medkit, kind)
     return orig(npc, medkit, kind)
 end)
 ```
 
-- `hook(module, func, wrapper)` - Wrap function, returns success
+- `register_hook(module, func, wrapper)` - Wrap function, returns success; false when the key is already hooked, and the second wrapper never runs
 - `is_hooked(module, func)` - Check if hooked
 
 **Naming convention:** prefix synthetic event names by the owner's namespace to avoid collision with engine callbacks (for example `<prefix>_npc_medkit_use`).
@@ -864,7 +864,8 @@ Static tables keyed by section or smart name, read at call time.
 
 ### xactor.script - Actor Helpers
 
-- `give_info(info_id)` - Give info portion to actor (nil-guarded)
+- `add_info_portion(info_id)` - Give info portion to actor (nil-guarded)
+- `get_talking_npc()` - The NPC the actor is talking to, or nil
 
 ### xanimation.script - NPC Animation Entries
 

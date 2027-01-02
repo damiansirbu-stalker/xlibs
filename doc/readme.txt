@@ -57,7 +57,7 @@ A-Life:
   xsquad       Squad search, scripted control, release, chase, iteration
   xsmart       Smart terrain queries, faction detection, capacity, arrival, conquest, job allocation
   xstash       Stash discovery, looting, filling, item filtering
-  xlevel       Level/map queries, game time, location names, vertex validation
+  xlevel       Level/map queries, location names, vertex validation
   xdata        Unscriptable NPC/squad tables (traders, mechanics, story characters)
 
 Combat:

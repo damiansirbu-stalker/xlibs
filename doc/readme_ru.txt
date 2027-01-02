@@ -117,8 +117,8 @@ GitHub видит ваш IP-адрес и названия проверяемы�
 Он работает на правильных структурах данных: ограничитель частоты на token bucket, кэш на кольцевом буфере, скользящий оконный счётчик, TTL-карты и кооперативный планировщик.
 Рейкастинг и математика дистанций написаны вручную и проверены вживую, а сентинелы движка взяты прямо из C++-заголовков X-Ray.
 Боевые примитивы работают на моих собственных изменениях движка: прицел, зрение, огонь и гейты выбора цели на каждого NPC, вписанные в xray-monolith и влитые в exe от demonized.
-Он использует движок и никогда не переписывает его. Обёртка стоит ровно того bridge-вызова, который она оборачивает, и никакой код не работает каждый кадр.
-Это единый свод правил семейства. Каждое правило, политика и проверка, общие для модов, реализованы один раз, здесь: та же защита, дистанции, логика фракций и боевые чтения для всех.
+Он использует движок и никогда не переписывает его. Обёртка стоит ровно того bridge-вызова, который она оборачивает, и ни одно решение не принимается каждый кадр.
+Он содержит механизмы движка, общие для модов, реализованные один раз, здесь: та же защита, дистанции, чтения фракций и боевые чтения для всех, а свою политику каждый мод держит сам.
 Профилируется постоянно с помощью JitProfiler, нативного для движка профилировщика. Ручные тесты идут на неоптимизированных, однопоточных exe.
 Каждый коммит прогоняет весь конвейер локально и в CI: luacheck, сборку Selene, скомпилированную для STALKER с флагами, которых нет в публичной сборке, и тест загрузки, гоняющий каждый скрипт против заглушек движка.
 Слои правил затем проверяют защиту от вылетов, стоимость горячих путей, корректность движка, сложность, архитектурные контракты, безопасность и документацию.
@@ -130,6 +130,28 @@ GitHub видит ваш IP-адрес и названия проверяемы�
 
 Благодарности:
 Altogolik помог поддержкой, идеями и исходными материалами.
+Иконки: Tabler Icons (https://tabler.io/icons), по лицензии MIT:
+  MIT License
+
+  Copyright (c) 2020-2026 Paweł Kuna
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
 
 Использование и лицензия:
   Вызов функций xlibs из вашего мода: предполагаемое использование, без ограничений.
