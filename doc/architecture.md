@@ -246,6 +246,7 @@ Consumers call unconditionally, and the engine geometry switches on by itself wh
 - `can_kill_member(npc, enemy_pos)` - Non-enemy in the fire lane, a repositioning hint, never a hold-fire gate (the engine's CObjectActionFire hold survives a combat-planner block).
   Floor: living squadmates only via has_friendly_lane
 - `is_under_fire(npc, enemy, tg, window_ms)` - Danger-memory read: has the enemy hit or shot at the NPC within the window
+- `is_automatic(npc)` - Whether his best weapon fires automatic, the weapon test of blind fire.
 - `fire_make_sense(npc, enemy)` - The engine fire-discipline gate.
   Floor: the engine gate order from floor primitives (height gap, capped clearance ray, see-now, 10s unseen window with an automatic weapon).
   Constants track the ai_fire_* cvars when the exe has them.

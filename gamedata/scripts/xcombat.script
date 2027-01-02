@@ -1515,6 +1515,19 @@ function xcombat.can_kill_member(npc, enemy_pos)
     return xcombat.has_friendly_lane(npc, _get_fire_origin(npc), enemy_pos, FRIENDLY_LANE_THRESH_M)
 end
 
+--- True when the weapon fires automatic: its ef_weapon_type is one of the automatic types the engine's blind fire allows.
+--- @safety SAFE - nil-guarded npc and weapon
+--- @cost O(1) | 2 luabind (best_weapon or the passed weapon + section) + 1 ini read
+--- @src xray/ai/stalker/ai_stalker_fire.cpp:894-930 (blind fire needs an automatic), anomaly/xrs_debug_tools.script:1986 (ef_weapon_type read)
+--- @param npc game_object stalker
+--- @param wpn game_object|nil the weapon to test, his best weapon when nil
+--- @return boolean true when the weapon is automatic
+function xcombat.is_automatic(npc, wpn)
+    wpn = wpn or (npc and npc:best_weapon())
+    if not (wpn and IsWeapon(wpn)) then return false end
+    return AUTO_WEAPON_TYPES[tonumber(ini_sys:r_string_ex(wpn:section(), "ef_weapon_type") or "")] == true
+end
+
 --- The engine fire-discipline gate: should this NPC pull the trigger on this enemy right now (PR #596, floor reproduces the engine gate order).
 --- The BLIND-fire gate only: check see() first and fire unconditionally on seen (the vanilla kill_enemy order); never per frame.
 --- @safety SAFE - nil-guarded; enemy must be a remembered object (a best_enemy is), per get_unseen_ms
@@ -1536,9 +1549,7 @@ function xcombat.fire_make_sense(npc, enemy)
     if pick_m < min_dist_m then return false end
     if npc:see(enemy) then return true end
     if xcombat.get_unseen_ms(npc, enemy, time_global()) > unseen_ms then return false end
-    local wpn = npc:best_weapon()
-    if not wpn then return false end
-    return AUTO_WEAPON_TYPES[tonumber(ini_sys:r_string_ex(wpn:section(), "ef_weapon_type") or "")] == true
+    return xcombat.is_automatic(npc)
 end
 
 --- Register fn on the combat action-switch veto (npc_on_combat_action_switch, PR #595); set flags.allow = false to keep the current action.
